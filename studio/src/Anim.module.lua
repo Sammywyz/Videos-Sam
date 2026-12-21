@@ -262,6 +262,13 @@ clip("rir", {entra = 0.2, sai = 0.3, keys = {
 	{t = 1.4, e = "inout", p = {Neck = v(0), Waist = v(0), LeftElbow = v(20), RightElbow = v(20)}},
 }})
 
+-- agachar (amarrar o tenis / sentar em cima do ovo): use com {segurar = true} e solte com pararAcao("agachar")
+clip("agachar", {entra = 0.25, sai = 0.3, keys = {
+	{t = 0.25, e = "out", p = junta(pernas(72, -112, 40), {RootPos = v(0, -1.3), Root = v(-8), Waist = v(-14), Neck = v(-24),
+		LeftShoulder = v(42, 0, -14), RightShoulder = v(42, 0, 14), LeftElbow = v(62), RightElbow = v(62), LeftWrist = v(0), RightWrist = v(0)})},
+	{t = 0.6, e = "inout", p = {RootPos = v(0, -1.25), Neck = v(-18)}},
+}})
+
 local POSTURAS = {
 	segurarOvo = {RightShoulder = v(42, 0, 6), RightElbow = v(88), RightWrist = v(5)},
 	-- ovo grande abracado na frente do peito com os dois bracos (firme na corrida: substitui o balanco dos bracos)
@@ -375,7 +382,7 @@ function Anim:yawPara(alvo)
 end
 -- gira o corpo pra um ponto (ou outro ator). espera=true segura o script ate terminar
 function Anim:virarPara(alvo, espera)
-	if type(alvo) == "table" then alvo = alvo.pos end
+	if type(alvo) == "table" and alvo.pos then alvo = alvo.pos end
 	self.yawAlvo = self:yawPara(alvo)
 	if espera then
 		local t0 = os.clock()

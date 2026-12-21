@@ -319,9 +319,17 @@ local function ambienteVideo(a)
 	if tipo == "esteira" then naEsteira(a); return end
 	if tipo == "topRunner" then
 		efeitosTop(a); a:expressao("feliz")
-		a.livre = false -- o roteiro manda nelas primeiro; depois ficam rodando o retangulo a toda
+		a.livre = false -- o roteiro manda nelas primeiro; depois ficam indo e voltando no corredor a toda
 		while a.livre == false do task.wait(0.2) end
-		voltaNoRetangulo(a, "top"); return
+		-- faixa propria no corredor (x 26/30/34), longe do Ryan (x 22) e de quem corre mais devagar
+		local faixa = ({Agnes_Turbo = 30, Uma_Relampago = 34, Pista_Dourada = 26})[m.Name] or 30
+		while m.Parent do
+			if a.livre == false then task.wait(0.2) else
+				a:irPara({V3(faixa, 0, -20), V3(faixa, 0, -400)}, "top")
+				if a.livre ~= false then a:irPara({V3(faixa, 0, -20)}, "top") end
+			end
+		end
+		return
 	end
 	if tipo == "carrega" then
 		-- carrega o ovo o tempo todo, indo e voltando na rota (sem parar pra comemorar)
@@ -795,12 +803,121 @@ local function puf(p, cor, qtd)
 	task.delay(2, function() pe:Destroy() end)
 end
 
+-- ================= contador "1... 2... 3" (regra do servidor: parou 3 s, e LANCADO) =================
+-- faz parte do mundo do video (nao e legenda de teste): numero grande em cima de quem esta parado
+local function contador(a)
+	local cab = a.cab or a.hrp
+	local bb = Instance.new("BillboardGui"); bb.Name = "Contador"; bb.Size = UDim2.fromScale(3.4, 3.4); bb.StudsOffset = V3(0, 3.4, 0)
+	bb.AlwaysOnTop = true; bb.LightInfluence = 0; bb.Adornee = cab; bb.Parent = cab
+	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.TextScaled = true
+	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = Color3.fromRGB(255, 225, 40); tl.Text = ""; tl.Parent = bb
+	local st = Instance.new("UIStroke"); st.Thickness = 5; st.Color = Color3.fromRGB(150, 20, 20); st.Parent = tl
+	local c = {bb = bb}
+	function c.mostra(n)
+		tl.Text = tostring(n)
+		tl.TextColor3 = n >= 3 and Color3.fromRGB(255, 70, 60) or Color3.fromRGB(255, 225, 40)
+		Anim.marca(a.model.Name, "contador " .. n)
+		task.spawn(function() -- pop
+			for i = 1, 8 do local e = i / 8; bb.Size = UDim2.fromScale(3.4 * (0.5 + 0.6 * e), 3.4 * (0.5 + 0.6 * e)); RunS.RenderStepped:Wait() end
+			bb.Size = UDim2.fromScale(3.4, 3.4)
+		end)
+	end
+	function c.some() bb:Destroy() end
+	return c
+end
+local PASSO_CONTADOR = 0.85 -- tempo de cada numero (o "segundo" do servidor, um pouco mais rapido pro video)
+
+-- lanca pro ceu girando (quem parou 3 s)
+local function lancar(a)
+	a.semColisao = true; a.livre = false; a.rota = nil
+	puf(a.pos + V3(0, 0.5, 0))
+	a:expressao("susto")
+	local t0 = os.clock()
+	while os.clock() - t0 < 1.4 do
+		local t = os.clock() - t0
+		a.chao = 70 * t * t + 18 * t
+		a.yawAlvo = a.yawAlvo + 0.5
+		RunS.RenderStepped:Wait()
+	end
+end
+
+-- filhote dourado (modelo detalhado: corpo redondo, barriga clara, olhos grandes com brilho, chifrinhos, asinhas, rabo)
+local function criaFilhote(pos)
+	local m = Instance.new("Model"); m.Name = "FilhoteDourado"
+	local OURO, CLARO, ROSA = Color3.fromRGB(255, 196, 46), Color3.fromRGB(255, 238, 170), Color3.fromRGB(255, 150, 170)
+	local pecas = {}
+	local function bola(nome, tam, rel, cor, mat, grupo)
+		local p = Instance.new("Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false; p.CastShadow = true
+		p.Size = tam; p.Color = cor; p.Material = mat or Enum.Material.SmoothPlastic; p.TopSurface = Enum.SurfaceType.Smooth
+		local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = p
+		p.Parent = m
+		table.insert(pecas, {p = p, rel = rel, g = grupo or "corpo"})
+		return p
+	end
+	local function cil(nome, tam, rel, cor, grupo)
+		local p = Instance.new("Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false; p.Shape = Enum.PartType.Cylinder
+		p.Size = tam; p.Color = cor; p.Material = Enum.Material.SmoothPlastic; p.Parent = m
+		table.insert(pecas, {p = p, rel = rel, g = grupo or "corpo"})
+		return p
+	end
+	local A = CFrame.Angles
+	local corpo = bola("Corpo", V3(2.2, 1.9, 2.4), CFrame.new(0, 1.35, 0), OURO)
+	bola("Barriga", V3(1.6, 1.4, 1.2), CFrame.new(0, 1.2, -0.75), CLARO)
+	local cab = bola("Cabeca", V3(1.9, 1.75, 1.75), CFrame.new(0, 2.75, -0.55), OURO, nil, "cabeca")
+	bola("Focinho", V3(1.1, 0.75, 0.8), CFrame.new(0, 2.5, -1.35), CLARO, nil, "cabeca")
+	for _, sx in ipairs({-1, 1}) do
+		bola("Olho", V3(0.55, 0.7, 0.3), CFrame.new(sx * 0.45, 2.95, -1.33), Color3.fromRGB(25, 20, 30), nil, "cabeca")
+		bola("Brilho", V3(0.2, 0.22, 0.1), CFrame.new(sx * 0.45 + 0.1, 3.1, -1.48), Color3.new(1, 1, 1), Enum.Material.Neon, "cabeca")
+		bola("Bochecha", V3(0.35, 0.22, 0.1), CFrame.new(sx * 0.72, 2.6, -1.25), ROSA, nil, "cabeca")
+		cil("Chifre", V3(0.55, 0.22, 0.22), CFrame.new(sx * 0.45, 3.72, -0.35) * A(0, 0, math.rad(90 - sx * 20)), CLARO, "cabeca")
+		bola("Asa", V3(0.25, 1.0, 1.3), CFrame.new(sx * 1.1, 1.9, 0.45) * A(0, 0, math.rad(-sx * 30)), CLARO, nil, sx < 0 and "asaE" or "asaD")
+		bola("PataFrente", V3(0.6, 0.6, 0.7), CFrame.new(sx * 0.6, 0.3, -0.6), OURO, nil, sx < 0 and "pe1" or "pe2")
+		bola("PataTras", V3(0.65, 0.65, 0.75), CFrame.new(sx * 0.65, 0.32, 0.65), OURO, nil, sx < 0 and "pe2" or "pe1")
+	end
+	for i = 1, 3 do bola("Rabo", V3(0.6 - i * 0.12, 0.6 - i * 0.12, 0.7), CFrame.new(0, 1.1 + i * 0.12, 1.1 + i * 0.5), OURO, nil, "rabo") end
+	local luz = Instance.new("PointLight"); luz.Color = Color3.fromRGB(255, 210, 120); luz.Range = 10; luz.Brightness = 0.8; luz.Parent = corpo
+	local sp = Instance.new("ParticleEmitter"); sp.Texture = "rbxasset://textures/particles/sparkles_main.dds"; sp.Rate = 12
+	sp.Lifetime = NumberRange.new(0.5, 1); sp.Speed = NumberRange.new(1, 2); sp.Size = NumberSequence.new(0.4, 0); sp.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120)); sp.Parent = corpo
+	m.PrimaryPart = corpo
+	m.Parent = workspace
+	local F = {model = m, pos = pos, yaw = 0, alt = 0, vel = 0, fase = 0, rota = nil}
+	RunS.RenderStepped:Connect(function(dt)
+		if not m.Parent then return end
+		if F.rota then
+			local alvo = F.rota[1]
+			local d = V3(alvo.X, 0, alvo.Z) - F.pos
+			if d.Magnitude < 1 then table.remove(F.rota, 1); if #F.rota == 0 then F.rota = nil end
+			else
+				F.vel = math.min(F.velMax or 60, F.vel + 120 * dt)
+				F.yaw = F.yaw + Anim.angulo(math.atan2(-d.X, -d.Z) - F.yaw) * (1 - math.exp(-10 * dt))
+				F.pos = F.pos + d.Unit * math.min(F.vel * dt, d.Magnitude)
+			end
+		else F.vel = math.max(0, F.vel - 80 * dt) end
+		F.fase = (F.fase + dt * (F.vel > 1 and (6 + F.vel * 0.25) or 2.5)) % (math.pi * 2)
+		local g = math.clamp(F.vel / 10, 0, 1)
+		local base = CFrame.new(F.pos.X, F.alt, F.pos.Z) * CFrame.Angles(0, F.yaw, 0)
+		local pulo = math.abs(math.sin(F.fase)) * 0.45 * g
+		for _, x in ipairs(pecas) do
+			local e = CFrame.new(0, pulo, 0)
+			if x.g == "pe1" then e = e * CFrame.new(0, math.max(0, math.sin(F.fase)) * 0.4 * g, -math.cos(F.fase) * 0.5 * g)
+			elseif x.g == "pe2" then e = e * CFrame.new(0, math.max(0, -math.sin(F.fase)) * 0.4 * g, math.cos(F.fase) * 0.5 * g)
+			elseif x.g == "cabeca" then e = e * CFrame.new(0, math.sin(F.fase * 2) * 0.08, 0)
+			elseif x.g == "rabo" then e = e * CFrame.new(math.sin(F.fase * 2 + x.rel.Position.Z) * 0.25, 0, 0)
+			elseif x.g == "asaE" then e = e * CFrame.Angles(0, 0, math.sin(F.fase * 3) * 0.35)
+			elseif x.g == "asaD" then e = e * CFrame.Angles(0, 0, -math.sin(F.fase * 3) * 0.35) end
+			x.p.CFrame = base * e * x.rel
+		end
+	end)
+	return F
+end
+
 local function roteiroVideo()
-	-- ROTEIRO (cada plano tem motivo; quem foge corre na frente; algo acontece a cada 1,5-2 s; nada de texto na tela)
-	-- 1 esteira (gancho, a regra entra na edicao) / 2 todo mundo correndo + TOP runners cruzando / 3 o Zeca para e e
-	-- lancado pro ceu / 4 Sam pula da esteira / 5 corredor: as TOP passam voando / 6 Neve: pega o ovo dourado SEM parar /
-	-- 7 guardiao acorda / 8 fuga + corredora TOP passa os dois, guardiao nao sai do corredor / 9 plot: solta o ovo e
-	-- o ovo do like cai do ceu / 10 volta pra esteira (mesmo plano do comeco = loop) / ACABOU
+	-- "Nesse servidor, quem para de correr por 3 segundos e LANCADO" (tem que dar pra entender SEM som)
+	-- 1 Zeca para pra amarrar o tenis, 1-2-3, voa pro ceu / 2 Sam rouba o ovo dourado do guardiao na ponta do pe
+	-- 3 o ovo treme no colo (so choca com alguem PARADO em cima) / 4 tenta sentar no ovo: 1-2... levanta; tenta de novo,
+	-- as TOP passam voando e assustam / 5 o guardiao acorda e persegue, para na saida do corredor / 6 esteira: corre
+	-- PARADO, o contador nao aparece, o ovo choca / 7 o filhote dourado nasce correndo e passa ate as TOP; o ovo do
+	-- like cai do ceu / 8 o Zeca despenca do ceu perto da esteira (fecha o loop) / ACABOU
 	if not sam then warn("[DIRETOR] Sam nao carregou"); return end
 	tela("CARREGANDO...")
 	local zeca = esperaAtor("Zeca_Noob", 15)
@@ -808,278 +925,305 @@ local function roteiroVideo()
 	local uma = esperaAtor("Uma_Relampago", 4)
 	local pista = esperaAtor("Pista_Dourada", 4)
 	task.wait(1.5)
-	-- limites do mapa: ninguem atravessa as paredes do corredor nem do retangulo
 	Anim.limite = function(p)
 		if p.Z < 0 then return V3(math.clamp(p.X, -38.5, 38.5), 0, p.Z) end
 		return V3(math.clamp(p.X, -102, 102), 0, math.min(p.Z, 86))
 	end
 	sam.marcar = true
 
-	-- ---------- posicoes iniciais ----------
 	local EST = V3(-24, 0, 37) -- esteira 2 (a do Sam)
-	local PAINEL = V3(-24, 4.2, 30.7)
-	local est2 = workspace.Mapa.Esteiras:FindFirstChild("Esteira_2")
-	local tela2 = est2 and est2:FindFirstChild("Painel") and est2.Painel:FindFirstChild("Tela") and est2.Painel.Tela:FindFirstChild("Vel")
-	local mais2 = est2 and est2:FindFirstChild("Mais") and est2.Mais:FindFirstChildOfClass("TextLabel")
-	sam:colocar(EST, 0)
-	local samNaEsteira = true
-	local info = {vel = 26, pop = 0}; velEsteira[2] = info
-	sam:naEsteira(26, 0.8)
-	sam:expressao("raiva")
-	task.spawn(function() -- velocidade subindo sem parar no painel
-		local speed = 980
-		while true do
-			if samNaEsteira then
-				speed = speed + 1
-				if tela2 then tela2.Text = "SPEED " .. speed end
-				if mais2 then mais2.Text = "+1 SPEED" end
-				info.pop = os.clock(); info.vel = 26
-			else info.vel = 0 end
-			task.wait(0.18)
-		end
-	end)
 	local NINHO = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
 	local OVO = V3(NINHO.X + 14, 0, NINHO.Z)
-	local CAB_G = V3(NINHO.X + 5, 6.5, NINHO.Z)
-	for i, a in ipairs({agnes, uma}) do if a then a.livre = false; teleporta(a, V3(-58, 0, 21.5 + i * 2.5)) end end
-	if pista then pista.livre = false; teleporta(pista, V3(30, 0, -300)) end
-	if mae then mae:colocar(V3(0, 0, -1040), 0); task.spawn(function() while true do mae:irPara({V3(-15, 0, -1040)}, "correr"); mae:irPara({V3(15, 0, -1040)}, "correr") end end) end
 	local cabSam = function() return sam:cabeca() end
+	if pista then pista.livre = true end
+	for _, a in ipairs({agnes, uma}) do if a then a.livre = false; teleporta(a, V3(36, 0, -300)) end end
+	if mae then mae:colocar(V3(0, 0, -1040), 0); task.spawn(function() while true do mae:irPara({V3(-15, 0, -1040)}, "correr"); mae:irPara({V3(15, 0, -1040)}, "correr") end end) end
+	-- Sam ja na Neve, perto do ninho (vai entrar na ponta do pe)
+	sam:colocar(V3(4, 0, -547.5), sam:yawPara(OVO))
+	-- Zeca vem correndo pelo retangulo
+	if zeca then zeca.livre = false; zeca:colocar(V3(-34, 0, 27), math.rad(-90)) end
 	task.wait(1)
 
-	-- ---------- COMECAR + flash branco (ponto zero) ----------
+	-- ---------- COMECAR + flash branco ----------
 	tela("COMEÇAR")
 	print("[MARCA] COMECAR (tela preta: corte tudo antes daqui)")
 	task.wait(1.5)
-	-- plano 1 ja montado atras da tela: Sam correndo na esteira, de frente
-	local P1 = {alvo = cabSam, rel = sam, de = V3(4.6, 0.3, -5), para = V3(3.8, 0.1, -4.2), dur = 3, f0 = 48, f1 = 42}
+	local P1 = {alvo = function() return zeca and zeca:cabeca() or V3(-8, 5, 27) end, de = V3(5, 0.6, -7.5), para = V3(4, 0.3, -6), dur = 3, f0 = 50, f1 = 44}
 	corte(P1)
+	if zeca then zeca:irPara({V3(-8, 0, 27)}, "correr", true) end
 	RunS.RenderStepped:Wait()
 	tela(nil)
 	claquete()
-	Anim.marca("Cena", "REGRA na tela (edicao): NESSE SERVIDOR E PROIBIDO PARAR DE CORRER")
+	Anim.marca("Cena", "REGRA (edicao): QUEM PARA DE CORRER POR 3 SEGUNDOS E LANCADO")
 
-	-- 1) gancho: correndo na esteira, a velocidade nao para de subir
-	tremida = 0.06
-	task.wait(2.2)
-	-- 1b) por cima do ombro: o painel subindo
-	corte({alvo = function() return PAINEL end, de = V3(3.2, 2.2, 8.5), para = V3(2.4, 1.6, 6.8), dur = 1.3, f0 = 46, f1 = 40})
-	task.wait(1.3)
-	tremida = 0
-
-	-- 2) todo mundo correndo + as TOP runners cruzando o retangulo (mais rapidas que todo mundo)
-	Anim.marca("Cena", "plano geral: todo mundo correndo")
-	corte({alvo = function() return V3(0, 2, 30) end, de = V3(-6, 20, -34), para = V3(6, 16, -30), dur = 2.6, f0 = 62, f1 = 58})
-	for i, a in ipairs({agnes, uma}) do
-		if a then task.delay((i - 1) * 0.35, function() a:irPara({V3(58, 0, 21.5 + i * 2.5)}, "top") end) end
-	end
-	task.wait(2.6)
-	for _, a in ipairs({agnes, uma}) do if a then a.livre = false end end
-
-	-- 3) o Zeca PARA pra descansar... e e lancado pro ceu (a regra e serio)
+	-- 1) o Zeca para pra amarrar o tenis... 1, 2, 3... LANCADO
 	if zeca then
-		zeca.livre = false
-		teleporta(zeca, V3(-36, 0, 27))
-		zeca:irPara({V3(-8, 0, 27)}, "correr", true)
-		corte({alvo = function() return zeca:cabeca() end, de = V3(5, 0.2, -7.5), para = V3(4, 0, -6), dur = 2, f0 = 48, f1 = 44})
 		local tz = os.clock()
 		while zeca.rota and os.clock() - tz < 3 do task.wait() end
 		zeca:expressao("normal")
-		Anim.marca("Zeca_Noob", "PAROU (interrogacao.png)")
-		zeca:acao("olharLados", {async = true})
-		task.wait(1.1)
-		Anim.marca("Zeca_Noob", "LANCADO pro ceu (exclamacao.png + som)")
-		zeca:expressao("susto")
-		local base = zeca.pos
+		zeca:acao("agachar", {async = true, segurar = true})
+		Anim.marca("Zeca_Noob", "parou pra amarrar o tenis")
+		local c = contador(zeca)
+		for n = 1, 3 do task.wait(PASSO_CONTADOR); c.mostra(n) end
+		task.wait(0.35)
+		c.some()
+		zeca:pararAcao("agachar")
+		Anim.marca("Zeca_Noob", "LANCADO (exclamacao.png + som)")
 		fixo(V3(-1.5, 3.2, 20), V3(-8, 7, 27), 60)
 		tremida = 0.3
-		puf(base + V3(0, 0.5, 0))
-		zeca.semColisao = true
-		local t0 = os.clock()
-		while os.clock() - t0 < 1.4 do
-			local t = os.clock() - t0
-			zeca.chao = 70 * t * t + 18 * t
-			zeca.yawAlvo = zeca.yawAlvo + 0.5
-			RunS.RenderStepped:Wait()
-		end
+		lancar(zeca)
 		tremida = 0
-		zeca.model.Parent = nil
+		zeca.chao = 400 -- fica la no ceu, fora de cena (volta no final)
 	end
 
-	-- 4) o Sam pula da esteira e corre pro corredor
-	sam:expressao("malandro")
-	samNaEsteira = false
-	sam:naEsteira(nil)
-	sam:irPara({V3(-19.5, 0, 39.5), V3(-10, 0, 28), V3(2, 0, 8), V3(4, 0, -12), V3(4, 0, -440)}, "turbo", true)
-	task.spawn(function() -- desce da lona quando sai dela
-		while sam.pos.X < -21 do task.wait() end
-		sam.chao = 0
-	end)
-	velocidade(true); rastro(sam, true)
-	corte({alvo = cabSam, de = V3(9, 0.6, -9), para = V3(7, 0.4, -10), dur = 2.4, f0 = 52, f1 = 60, suave = 0.2})
-	task.wait(2.4)
-
-	-- 5) corredor: as TOP runners vem de tras e passam o Sam voando
-	teleporta(sam, V3(4, 0, -60))
-	sam:irPara({V3(4, 0, -440)}, "turbo", true)
-	for i, a in ipairs({agnes, uma}) do
-		if a then
-			teleporta(a, V3(8 + i * 4, 0, -24 - i * 3))
-			a:irPara({V3(8 + i * 4, 0, -400), V3(30, 0, -380), V3(30, 0, -10)}, "top", true)
-		end
-	end
-	Anim.marca("Cena", "TOP runners passando o Sam")
-	corte({alvo = cabSam, rel = sam, de = V3(3, 1.4, -15), para = V3(2.5, 1, -12), dur = 3.2, f0 = 62, f1 = 76, suave = 0.12})
-	task.wait(3.2)
-	for _, a in ipairs({agnes, uma}) do if a then task.delay(6, function() a.livre = true end) end end
-
-	-- 6) Neve: pega o ovo dourado SEM PARAR, bem na cara do guardiao dormindo
-	teleporta(sam, V3(8, 0, -486))
-	sam:irPara({V3(6, 0, -530), V3(2.2, 0, -553.2), V3(6, 0, -564), V3(13, 0, -557), V3(12, 0, -520), V3(6, 0, -440), V3(6, 0, -250)}, "turbo", true)
+	-- 2) Neve: o Sam rouba o ovo dourado do guardiao dormindo, na ponta do pe
 	sam:expressao("medo")
-	fixo(V3(-12.5, 4.2, -545), V3(2, 3, -553), 54)
-	Anim.marca("Cena", "guardiao dormindo (zzz.png)")
+	sam:irPara({V3(1.6, 0, -554.4)}, "fininho", true)
+	fixo(V3(-12.5, 4.2, -545), V3(1.5, 3, -552), 54)
+	Anim.marca("Cena", "guardiao dormindo (zzz.png); Sam na ponta do pe")
 	local tp = os.clock()
-	while (sam.pos - OVO).Magnitude > 3.8 and os.clock() - tp < 4 do task.wait() end
-	-- pega correndo: o ovo voa do chao pra barriga em 0,18 s
-	do
-		local off, torso = offsetOvo(sam, ovoM)
-		local c0 = ovoM:GetPivot()
-		local t0 = os.clock()
-		while os.clock() - t0 < 0.18 do
-			local e = (os.clock() - t0) / 0.18
-			if torso then ovoM:PivotTo(c0:Lerp(torso.CFrame * off, e)) end
+	while sam.rota and os.clock() - tp < 6 do task.wait() end
+	sam:virarPara(OVO, true)
+	corte({alvo = cabSam, rel = sam, de = V3(-3.2, 0.3, -5.2), para = V3(-2.8, 0.1, -4.4), dur = 1.6, f0 = 48, f1 = 44})
+	local cS = contador(sam)
+	task.delay(PASSO_CONTADOR, function() if cS then cS.mostra(1) end end)
+	sam:acao("pegar", {eventos = {pega = function() carregarOvo(sam, ovoM) end}})
+	cS.some(); cS = nil
+	sam:expressao("malandro")
+
+	-- 3) correndo com o ovo... o ovo treme (so choca com alguem PARADO em cima dele)
+	local offBase = (offsetOvo(sam, ovoM))
+	local tremor = 0
+	task.spawn(function()
+		while true do
+			local s = sam.segurando
+			if s and s.obj == ovoM then
+				local k = tremor
+				s.off = offBase * CFrame.new((math.random() - 0.5) * 0.18 * k, (math.random() - 0.5) * 0.12 * k, 0) * CFrame.Angles(0, 0, (math.random() - 0.5) * 0.35 * k)
+			end
 			RunS.RenderStepped:Wait()
 		end
+	end)
+	sam:irPara({V3(6, 0, -548), V3(9, 0, -532), V3(8, 0, -518)}, "correr", true)
+	sam:olhar(function() return ovoM:GetPivot().Position end)
+	tremor = 1
+	Anim.marca("Cena", "ovo treme no colo (narracao: so choca se eu ficar PARADO em cima)")
+	corte({alvo = function() return ovoM:GetPivot().Position end, rel = sam, de = V3(1.6, 0.6, -5), para = V3(1.3, 0.4, -4), dur = 1.8, f0 = 46, f1 = 40, suave = 0.25})
+	tp = os.clock()
+	while sam.rota and os.clock() - tp < 4 do task.wait() end
+
+	-- 4) tentativa 1: poe o ovo no chao e senta em cima... 1, 2... levanta correndo
+	local function sentaNoOvo(onde)
+		soltarOvo(sam)
+		local atras = CFrame.Angles(0, sam.yaw, 0):VectorToWorldSpace(V3(0, 0, 0.9))
+		ovoNoChao(ovoM, onde + atras)
+		sam:expressao("feliz")
+		sam:acao("agachar", {async = true, segurar = true})
+	end
+	local function levanta()
+		sam:pararAcao("agachar")
 		carregarOvo(sam, ovoM)
 	end
-	-- com o ovo ele ainda nao sabe do perigo: faz a curva correndo normal (o turbo vem quando o guardiao acorda)
-	sam:irPara({V3(6, 0, -564), V3(13, 0, -557), V3(12, 0, -520), V3(8, 0, -480)}, "correr", true)
-	sam:expressao("malandro")
-	corte({alvo = cabSam, rel = sam, de = V3(-3, 0.2, -5.5), para = V3(-2.6, 0.1, -4.6), dur = 0.9, f0 = 48, f1 = 44})
-	task.wait(0.9)
+	sam:virarPara(V3(8, 0, -400))
+	sentaNoOvo(sam.pos)
+	fixo(sam.pos + V3(7, 2.5, 4), sam.pos + V3(0, 1.8, 0), 52)
+	Anim.marca("Sam", "tentativa 1: sentou no ovo")
+	local c1 = contador(sam)
+	task.wait(PASSO_CONTADOR); c1.mostra(1)
+	task.wait(PASSO_CONTADOR); c1.mostra(2)
+	task.wait(0.35)
+	c1.some()
+	sam:expressao("susto")
+	levanta()
+	sam:irPara({V3(8, 0, -470)}, "correr", true)
+	tremida = 0.08; task.wait(0.6); tremida = 0
+	-- corte: um pouco mais pra frente, tentativa 2
+	teleporta(sam, V3(8, 0, -478))
+	tp = os.clock()
+	while sam.rota and os.clock() - tp < 3 do task.wait() end
+	sentaNoOvo(sam.pos)
+	fixo(sam.pos + V3(-6.5, 1.6, 6), sam.pos + V3(1, 1.6, -2), 58)
+	Anim.marca("Sam", "tentativa 2")
+	local c2 = contador(sam)
+	-- as TOP vem voando de tras, bem do lado dele
+	for i, a in ipairs({agnes, uma}) do
+		if a then
+			teleporta(a, V3(8 + 3.5 * i, 0, -560 - i * 4))
+			a:irPara({V3(8 + 3.5 * i, 0, -380), V3(30, 0, -360), V3(30, 0, -20)}, "top", true)
+			task.delay(6, function() a.livre = true end)
+		end
+	end
+	task.wait(PASSO_CONTADOR); c2.mostra(1)
+	tp = os.clock()
+	while agnes and agnes.pos.Z < sam.pos.Z - 2 and os.clock() - tp < 3 do task.wait() end
+	c2.some()
+	Anim.marca("Cena", "TOP passam voando do lado do Sam")
+	puf(sam.pos + V3(2, 0.5, 0), Color3.fromRGB(250, 250, 255), 25)
+	tremida = 0.25
+	sam:pararAcao("agachar")
+	sam:expressao("susto")
+	sam:acao("susto")
+	tremida = 0
+	carregarOvo(sam, ovoM)
 
-	-- 7) o guardiao acorda
+	-- 5) a confusao acorda o guardiao
 	corte({alvo = function() return Dragao.cabeca() end, de = V3(8, 1, 5), para = V3(6, 0.6, 3.6), dur = 1.4, f0 = 50, f1 = 40})
 	task.wait(0.3)
 	if Dragao.acordar then Dragao.acordar() end
 	tremida = 0.35
 	task.delay(0.3, function()
-		-- levanta e ja sai correndo atras (mais rapido que o Sam pra encostar nele)
 		if Dragao.correr then Dragao.correr({V3(0, 0, -540), V3(4, 0, -510), V3(4, 0, -260)}, 41) end
-		-- nunca encosta no Sam: perto dele (menos de 15 studs) corre na mesma velocidade que ele
-		task.spawn(function()
-			while Dragao.rota do
-				Dragao.velMax = ((sam.pos - Dragao.pos).Magnitude < 15) and 33 or 41
-				task.wait()
-			end
+		task.spawn(function() -- nunca encosta no Sam
+			while Dragao.rota do Dragao.velMax = ((sam.pos - Dragao.pos).Magnitude < 15) and 33 or 41; task.wait() end
 		end)
 	end)
 	task.wait(0.7)
 	tremida = 0
 	sam:expressao("gritando")
 	sam:olhar(function() return Dragao.cabeca() end)
-	sam:irPara({V3(8, 0, -480), V3(6, 0, -440), V3(6, 0, -250)}, "turbo", true)
+	sam:irPara({V3(6, 0, -440), V3(6, 0, -250)}, "turbo", true)
+	velocidade(true); rastro(sam, true)
 	corte({alvo = cabSam, rel = sam, de = V3(1.6, 0.4, -5.2), para = V3(1.3, 0.3, -4.4), dur = 1.1, f0 = 46, f1 = 42})
 	task.wait(1.1)
-
-	-- 8) fuga: Sam na frente, guardiao atras; a corredora TOP passa os dois
 	sam:olhar(nil); sam:expressao("medo")
+	-- corte: o guardiao ja vem logo atras (no maximo 30 studs)
+	if (sam.pos - Dragao.pos).Magnitude > 30 then
+		Dragao.pos = sam.pos + V3(-2, 0, -30)
+		if Dragao.correr then Dragao.correr({V3(4, 0, -260)}, 41) end
+	end
 	corte({alvo = cabSam, rel = sam, de = V3(2.5, 1.6, -17), para = V3(2.2, 1.2, -13), dur = 2.4, f0 = 64, f1 = 78, suave = 0.12})
 	tremida = 0.05
 	task.wait(2.4)
-	-- corte: os dois ja perto da saida do corredor (mesma distancia entre eles)
+	-- corte: perto da saida do corredor (mesma distancia entre os dois)
 	local gap = math.clamp((sam.pos - Dragao.pos).Magnitude, 16, 30)
 	teleporta(sam, V3(6, 0, -150))
-	-- uma rota so ate a esteira: ele nunca para (corredor -> plot dele -> solta o ovo -> volta pra esteira)
-	sam:irPara({V3(4, 0, -20), V3(-10, 0, 4), V3(-40, 0, 18), V3(-58, 0, 22), V3(-68, 0, 22), V3(-76, 0, 15), V3(-84, 0, 19),
-		V3(-82, 0, 27), V3(-72, 0, 26), V3(-60, 0, 22), V3(-45, 0, 40), V3(-36, 0, 49), V3(-24, 0, 50), V3(-24, 0, 44), V3(-24, 0, 37.2)}, "turbo", true)
+	sam:irPara({V3(4, 0, -20), V3(-6, 0, 6), V3(-14, 0, 20), V3(-18, 0, 47), V3(-24, 0, 50), V3(-24, 0, 44), V3(-24, 0, 37.2)}, "turbo", true)
 	local rotaFinal = sam.rota
+	local naEst = false
 	task.spawn(function()
-		-- sobe na lona por tras e, quando a rota acaba, ja volta a correr na esteira (sem parar nem 1 quadro)
+		-- sobe na lona por tras e ja corre parado na esteira (sem parar nem 1 quadro)
 		while sam.rota == rotaFinal do
 			if sam.pos.Z < 45.6 and math.abs(sam.pos.X + 24) < 2.8 then sam.chao = 0.8 end
 			task.wait()
 		end
 		sam:colocar(EST, 0); sam.chao = 0.8
-		sam:naEsteira(26, 0.8); samNaEsteira = true
-		rastro(sam, false); sam:expressao("raiva")
+		sam:naEsteira(26, 0.8)
+		velEsteira[2] = {vel = 26, pop = os.clock()}
+		rastro(sam, false); sam:expressao("feliz")
+		naEst = true
 	end)
 	Dragao.pos = V3(4, 0, -150 - gap)
 	if Dragao.correr then Dragao.correr({V3(4, 0, -28)}, 33) end
-	if pista then
-		teleporta(pista, V3(14, 0, -150 - gap - 30))
-		pista:irPara({V3(14, 0, -20), V3(40, 0, 14), V3(50, 0, 30)}, "top", true)
-		task.delay(5, function() pista.livre = true end)
-	end
-	Anim.marca("Cena", "corredora TOP passa o Sam e o guardiao")
+	Anim.marca("Cena", "fuga: guardiao atras do Sam")
 	corte({alvo = cabSam, rel = sam, de = V3(-14, -1.4, -3), para = V3(-13, -1.3, -6), dur = 2.6, f0 = 76, f1 = 84, suave = 0.15})
 	task.wait(2.6)
-	-- o guardiao nao sai do corredor: para na saida e fica bravo
+	-- o guardiao nao sai do corredor
 	fixo(V3(-14, 6, 24), V3(0, 3, -16), 62)
 	tremida = 0
 	while Dragao.rota do task.wait() end
 	Anim.marca("Guardiao", "PAROU na saida do corredor (irritado.png)")
 	tremida = 0.3; task.wait(0.5); tremida = 0
-	task.wait(0.4)
-
-	-- 9) no plot do Sam: solta o ovo correndo... e o ovo do LIKE cai do ceu
 	velocidade(false)
+
+	-- 6) a ideia: na esteira ele corre PARADO no lugar. O contador nao aparece. O ovo choca!
 	local te = os.clock()
-	while sam.pos.X > -54 and os.clock() - te < 4 do task.wait() end
+	while not naEst and os.clock() - te < 6 do task.wait() end
+	corte({alvo = function() return ovoM:GetPivot().Position + V3(0, 0.8, 0) end, rel = sam, de = V3(4.2, 0.8, -5), para = V3(3.4, 0.5, -4), dur = 2.4, f0 = 50, f1 = 44})
+	Anim.marca("Sam", "na esteira: correndo PARADO em cima do ovo (ideia.png / ideia_lampada.png)")
+	tremor = 2
+	task.wait(1.4)
+	tremor = 3.5
+	task.wait(1.0)
+	-- choca: puf dourado, o ovo some e o filhote pula pro chao do lado da esteira
+	local pEgg = ovoM:GetPivot().Position
+	sam:segurar(nil); sam:postura("carregarOvo", false)
+	ovoM.Parent = nil
+	puf(pEgg, Color3.fromRGB(255, 225, 120), 60)
+	tremida = 0.2
+	Anim.marca("Cena", "OVO CHOCOU (brilhos.png)")
+	local F = criaFilhote(V3(pEgg.X, 0, pEgg.Z))
+	F.alt = pEgg.Y - 1.2; F.yaw = 0
+	local CHAO_F = V3(-17.5, 0, 33)
+	local t0 = os.clock()
+	local p0 = V3(pEgg.X, 0, pEgg.Z)
+	while true do -- pulo pro chao
+		local t = math.min(1, (os.clock() - t0) / 0.55)
+		F.pos = p0:Lerp(CHAO_F, t)
+		F.alt = (pEgg.Y - 1.2) * (1 - t) + 3 * math.sin(t * math.pi)
+		F.yaw = math.rad(-90) * t
+		if t >= 1 then break end
+		RunS.RenderStepped:Wait()
+	end
+	F.alt = 0; tremida = 0
 	sam:expressao("feliz")
-	fixo(V3(-92, 7, 25), V3(-70, 2, 20), 56)
-	Anim.marca("Cena", "Sam entra no plot dele")
-	te = os.clock()
-	while (sam.pos - V3(-80, 0, 17)).Magnitude > 2.5 and os.clock() - te < 4 do task.wait() end
-	soltarOvo(sam)
-	ovoNoChao(ovoM, V3(-80, 0, 13.5))
-	Anim.marca("Sam", "SOLTOU o ovo no plot (coracoes.png)")
-	te = os.clock()
-	while (sam.pos - V3(-72, 0, 26)).Magnitude > 3 and os.clock() - te < 4 do task.wait() end
-	-- ovo do like: cai do ceu no plot (na edicao: o botao de like vira esse ovo)
-	local LIKE = V3(-85, 0, 24)
-	fixo(V3(-73, 2.6, 15), V3(-85, 6, 24), 62)
+	corte({alvo = function() return F.pos + V3(0, 2.2, 0) end, de = V3(3, 1.2, -7), para = V3(2.5, 0.8, -6), dur = 1.2, f0 = 50, f1 = 44})
+	task.wait(1.0)
+
+	-- 7) o filhote ja nasce correndo... e passa ate as TOP
+	if agnes then
+		agnes.livre = false
+		teleporta(agnes, V3(-8, 0, 25))
+		agnes:irPara({V3(58, 0, 25), V3(58, 0, 45)}, "top", true)
+		task.delay(4, function() agnes.livre = true end)
+	end
+	task.wait(0.6)
+	F.velMax = 72
+	F.rota = {V3(-12, 0, 28.5), V3(56, 0, 28.5), V3(60, 0, 46)}
+	Anim.marca("Cena", "filhote passa a TOP runner")
+	corte({alvo = function() return F.pos + V3(0, 1.5, 0) end, de = V3(-4, 3.5, -9), para = V3(-6, 3, -8.5), dur = 2.6, f0 = 60, f1 = 70, suave = 0.2})
+	task.wait(2.4)
+
+	-- ovo do like: cai do ceu do lado da esteira (na edicao: o botao de like vira esse ovo)
+	local LIKE = V3(-17.5, 0, 40)
+	fixo(V3(-10, 3.2, 29), V3(-19, 6, 39), 62)
 	local ovoLike = Instance.new("Model"); ovoLike.Name = "OvoDoLike"
 	local casca = Instance.new("Part"); casca.Name = "Casca"; casca.Anchored = true; casca.CanCollide = false
 	casca.Size = V3(3, 3.9, 3); casca.Color = Color3.fromRGB(240, 50, 60); casca.Material = Enum.Material.SmoothPlastic; casca.Parent = ovoLike
 	local malha = Instance.new("SpecialMesh"); malha.MeshType = Enum.MeshType.Sphere; malha.Parent = casca
-	for _, q in ipairs({{0.9, 0.6, -1.2}, {-1, 0.2, -1}, {0.2, 1.3, -1.1}, {-0.4, -0.7, -1.3}}) do
-		local pinta = Instance.new("Part"); pinta.Anchored = true; pinta.CanCollide = false; pinta.Size = V3(0.7, 0.7, 0.3)
-		pinta.Color = Color3.new(1, 1, 1); pinta.Material = Enum.Material.SmoothPlastic
-		local mp = Instance.new("SpecialMesh"); mp.MeshType = Enum.MeshType.Sphere; mp.Parent = pinta
-		pinta.CFrame = CFrame.new(q[1], q[2], q[3]); pinta.Parent = ovoLike
-	end
 	local luz = Instance.new("PointLight"); luz.Color = Color3.fromRGB(255, 120, 130); luz.Range = 14; luz.Brightness = 1.2; luz.Parent = casca
 	ovoLike.PrimaryPart = casca
 	ovoLike:PivotTo(CFrame.new(LIKE + V3(0, 70, 0)))
 	ovoLike.Parent = workspace
-	task.wait(0.4)
+	task.wait(0.3)
 	Anim.marca("Cena", "LIKE VIRA OVO (edicao: botao de like caindo e virando esse ovo)")
-	local t0 = os.clock()
+	t0 = os.clock()
 	while true do
-		local t = math.min(1, (os.clock() - t0) / 1.1)
+		local t = math.min(1, (os.clock() - t0) / 1.0)
 		ovoLike:PivotTo(CFrame.new(LIKE + V3(0, 1.95 + 68 * (1 - t * t), 0)) * CFrame.Angles(0, t * 6, 0))
 		if t >= 1 then break end
 		RunS.RenderStepped:Wait()
 	end
 	tremida = 0.25; puf(LIKE + V3(0, 0.5, 0), Color3.fromRGB(255, 200, 210), 50)
-	for i = 1, 12 do -- quica (amassa e volta)
+	for i = 1, 12 do
 		local k = math.sin(i / 12 * math.pi) * (1 - i / 12)
 		malha.Scale = V3(1 + 0.25 * k, 1 - 0.3 * k, 1 + 0.25 * k)
 		RunS.RenderStepped:Wait()
 	end
 	malha.Scale = V3(1, 1, 1); tremida = 0
-	task.wait(1)
+	task.wait(0.8)
 
-	-- 10) loop: o Sam ja esta de volta na esteira, mesmo plano do comeco
-	te = os.clock()
-	while not samNaEsteira and os.clock() - te < 6 do task.wait() end
-	corte(P1)
-	tremida = 0.06
-	task.wait(2.2)
-	tremida = 0
-	Anim.marca("Cena", "fim (mesmo plano do comeco = loop)")
+	-- 8) o Zeca despenca do ceu do lado da esteira (fecha o loop com o comeco)
+	if zeca then
+		local QUEDA = V3(-12, 0, 33)
+		zeca:colocar(QUEDA, math.rad(200)); zeca.semColisao = true; zeca.chao = 80; zeca.rota = nil
+		fixo(V3(-4, 4, 22), V3(-15, 4, 36), 60)
+		Anim.marca("Zeca_Noob", "CAINDO do ceu (susto_tracos.png)")
+		t0 = os.clock()
+		while true do
+			local t = math.min(1, (os.clock() - t0) / 0.9)
+			zeca.chao = 80 * (1 - t * t)
+			zeca.yawAlvo = zeca.yawAlvo + 0.4
+			if t >= 1 then break end
+			RunS.RenderStepped:Wait()
+		end
+		zeca.chao = 0; zeca.semColisao = false
+		tremida = 0.35; puf(QUEDA + V3(0, 0.5, 0))
+		zeca:expressao("susto")
+		zeca:acao("susto", {async = true})
+		task.wait(0.5); tremida = 0
+		task.wait(1.2)
+	end
+	Anim.marca("Cena", "fim")
 	tela("ACABOU")
 	print("[MARCA] ACABOU (tela preta: corte tudo depois daqui)")
 	print("[CENA] fim")

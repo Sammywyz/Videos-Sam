@@ -42,15 +42,14 @@
 - Regra grande, narração e legendas entram na edição, não no jogo. As marcas do Output ([MARCA]) dizem o tempo de cada coisa.
 - Final em loop: o último plano é igual ao primeiro.
 
-## Vídeo 1: "Nesse servidor, é PROIBIDO parar de correr" (modo padrão do kit)
-1. Sam correndo na esteira, de frente (gancho; regra entra na edição). 1b. Por cima do ombro, o painel SPEED subindo.
-2. Plano geral: todo mundo correndo; as TOP runners cruzam o retângulo.
-3. O Zeca para pra descansar e é lançado pro céu.
-4. Sam pula da esteira e corre pro corredor.
-5. Corredor: as TOP runners vêm de trás e passam o Sam.
-6. Neve: o Sam pega o ovo dourado correndo, na cara do guardião dormindo.
-7. O guardião acorda; o Sam leva susto e pega o turbo.
-8. Fuga: Sam na frente, guardião atrás; uma TOP runner passa os dois. O guardião não sai do corredor.
-9. Plot do Sam: solta o ovo correndo, e o ovo do like cai do céu (o botão de like vira o ovo na edição).
-10. Sam de volta na esteira, mesmo plano do começo (loop). ACABOU.
+## Vídeo 1: "Nesse servidor, quem para de correr por 3 segundos é LANÇADO" (modo padrão do kit)
+Tem que dar pra entender SEM som. O contador "1… 2… 3" em cima de quem para faz parte do mundo (fica no vídeo).
+1. Zeca para pra amarrar o tênis: 1… 2… 3… é lançado pro céu.
+2. Neve: o Sam rouba o ovo dourado do guardião dormindo, na ponta do pé (o contador chega no 1 enquanto ele pega).
+3. Correndo, o ovo treme no colo (narração: só choca com alguém PARADO em cima dele).
+4. Tentativa 1: senta no ovo, 1… 2… levanta correndo. Tentativa 2: as TOP passam voando do lado e assustam.
+5. A confusão acorda o guardião, que persegue (sempre atrás) e para na saída do corredor.
+6. A ideia: na esteira ele corre PARADO no lugar, o contador não aparece e o ovo choca.
+7. Nasce um filhote dourado (modelo detalhado) que já sai correndo e passa até a TOP. O ovo do like cai do céu.
+8. O Zeca despenca do céu do lado da esteira (fecha o loop com o começo). ACABOU.
 Modos: "tour" passeia pelo mapa, "dragao" é a cena antiga de teste; qualquer outro valor roda o vídeo.
