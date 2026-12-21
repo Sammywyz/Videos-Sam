@@ -120,13 +120,16 @@ local function carrega(a)
 		local noChao = inicio + V3(0, 0, -2.2) -- ovo do bicho, la pro fundo do corredor
 		ovoNoChao(ovoM, noChao)
 		a:virarPara(noChao, true)
+		a:expressao("malandro")
 		a:acao("pegar", {eventos = {pega = function() a:segurar(ovoM, OVO_NA_MAO); a:postura("segurarOvo", true); st.comOvo = true end}})
 		rastro(a, true)
 		a:irPara(ida, "turbo")
 		a:segurar(nil); a:postura("segurarOvo", false); st.comOvo = false; rastro(a, false)
 		ovoNoChao(ovoM, fim + V3(math.random(-6, 6), 0, math.random(-2, 4)))
+		a:expressao("feliz")
 		a:acao("comemorar")
 		task.wait(1 + math.random())
+		a:expressao("normal")
 		a:irPara(volta, "correr")
 		task.wait(1 + math.random() * 2)
 	end
@@ -146,6 +149,7 @@ local function persegue(a)
 		end
 		-- viu o ovo: aponta e corre atras, mas o outro upou mais velocidade e escapa
 		a:olhar(alvo); a:virarPara(alvo, true)
+		a:expressao("raiva")
 		a:acao("apontar")
 		local t0 = os.clock()
 		while st.comOvo and os.clock() - t0 < 6 do
@@ -156,8 +160,10 @@ local function persegue(a)
 		dir = dir.Magnitude > 0.1 and dir.Unit or V3(0, 0, 1)
 		a:irPara({a.pos + dir * 4}, "correr")
 		a:olhar(nil)
+		a:expressao("triste")
 		a:acao("olharLados")
 		task.wait(0.6)
+		a:expressao("normal")
 		a:irPara({casa}, "correr")
 		a:virarPara(casa + V3(0, 0, 10))
 		while st.comOvo do task.wait(0.3) end
@@ -176,6 +182,7 @@ local function naEsteira(a)
 	local mais = est:FindFirstChild("Mais") and est.Mais:FindFirstChildOfClass("TextLabel")
 	local speed = 16 + math.random(0, 60)
 	local info = {vel = 0, pop = -10}; velEsteira[i] = info
+	a:expressao("raiva") -- forca na esteira
 	while m.Parent do
 		local v = math.clamp(9 + (speed - 16) * 0.12, 9, 26)
 		info.vel = v
@@ -240,7 +247,8 @@ local function ambiente(a)
 		while m.Parent do
 			task.wait(1.2 + math.random() * 2.5)
 			local r = math.random()
-			if r < 0.55 then a:acao("conversa") elseif r < 0.8 then a:acao("rir") else
+			if r < 0.55 then a:expressao(math.random() < 0.5 and "normal" or "feliz"); a:acao("conversa")
+			elseif r < 0.8 then a:expressao("feliz"); a:acao("rir") else
 				a:olhar(a.pos + V3(math.random(-20, 20), 4, math.random(-20, 20))); task.wait(1.2); a:olhar(par)
 			end
 		end
@@ -495,6 +503,7 @@ local function roteiro()
 
 	legenda("Olhando pros lados (ninguem vendo?)")
 	sam:olhar(nil)
+	sam:expressao("malandro")
 	corte({alvo = cabSam, rel = sam, de = V3(-1.4, 0.3, -4.6), para = V3(-1.1, 0.2, -4), dur = 2.6, f0 = 42, f1 = 40})
 	sam:acao("olharLados")
 
@@ -504,6 +513,7 @@ local function roteiro()
 
 	legenda("Na ponta do pe (pra nao acordar o dragao)")
 	sam:olhar(CAB_DRAGAO)
+	sam:expressao("medo")
 	corte({alvo = cabSam, rel = sam, de = V3(3.5, -0.6, -7), para = V3(2.6, -0.5, -5.5), dur = 3, f0 = 48, f1 = 44, suave = 0.2})
 	sam:irPara({V3(5, 0, -544), V3(OVO.X + 2.1, 0, OVO.Z + 0.4)}, "fininho", true)
 	task.wait(2.6)
@@ -514,15 +524,18 @@ local function roteiro()
 	sam:virarPara(OVO, true)
 
 	legenda("Pegando o ovo")
+	sam:expressao("malandro")
 	corte({alvo = function() return sam:cabeca() - V3(0, 1, 0) end, rel = sam, de = V3(-3.6, 0.3, -3.8), para = V3(-2.9, 0.1, -3.1), dur = 1.6, f0 = 45, f1 = 40, suave = 0.3})
 	sam:acao("pegar", {eventos = {pega = function() sam:segurar(ovoM, OVO_NA_MAO); sam:postura("segurarOvo", true) end}})
 
 	legenda("Comemorando")
+	sam:expressao("feliz")
 	corte({alvo = function() return sam:cabeca() + V3(0, 0.8, 0) end, rel = sam, de = V3(1.8, -1.7, -5.5), para = V3(1.5, -1.5, -4.6), dur = 1.8, f0 = 50, f1 = 46})
 	sam:acao("comemorar")
 
 	legenda("Correndo e freando (a mae viu)")
 	mae:olhar(sam)
+	mae:expressao("raiva")
 	corte({alvo = cabMae, rel = mae, de = V3(2.5, 0.8, -11), dur = 1, f0 = 50, suave = 0.18})
 	-- ela vem do fundo pela lateral (longe do dragao) e para do lado do Sam
 	mae:irPara({V3(20, 0, -610), V3(17, 0, -575), V3(14, 0, -561)}, "correr")
@@ -541,6 +554,7 @@ local function roteiro()
 	sam:virarPara(mae)
 	task.wait(0.3)
 	tremida = 0.25
+	sam:expressao("susto")
 	sam:acao("susto")
 	tremida = 0
 
@@ -551,6 +565,7 @@ local function roteiro()
 		corte({alvo = function() return Dragao.cabeca() end, de = V3(9, 1.2, 6), para = V3(6.5, 0.8, 4.5), dur = 1.4, f0 = 50, f1 = 38})
 		task.wait(0.5)
 		Dragao.acordar()
+		sam:expressao("gritando"); mae:expressao("susto")
 		tremida = 0.35; task.wait(0.5); tremida = 0
 		task.wait(0.6)
 	end
@@ -558,6 +573,7 @@ local function roteiro()
 	legenda("Fuga SUPER rapida")
 	-- ordem da corrida: Sam na frente, a mae atras dele e o dragao atras dos dois. Todo mundo vai pros plots.
 	sam:olhar(nil); mae:olhar(sam)
+	sam:expressao("medo"); mae:expressao("gritando")
 	poeiraNoPe(sam); poeiraNoPe(mae)
 	rastro(sam, true); rastro(mae, true)
 	velocidade(true)

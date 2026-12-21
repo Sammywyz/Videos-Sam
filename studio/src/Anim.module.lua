@@ -410,6 +410,125 @@ end
 function Anim:pararAcao(nome)
 	for _, a in ipairs(self.acoes) do if a.nome == nome then a.parando = true end end
 end
+-- ================= expressoes do rosto =================
+-- Cabeca dinamica (FaceControls): mexe os musculos do rosto.
+-- Cabeca classica: esconde o decal "face" e desenha o rosto por cima com SurfaceGui (sem imagem nenhuma).
+local FC = {
+	normal = {},
+	feliz = {LeftLipCornerPuller = 0.9, RightLipCornerPuller = 0.9, LeftCheekRaiser = 0.6, RightCheekRaiser = 0.6, JawDrop = 0.12},
+	susto = {JawDrop = 0.75, LeftEyeUpperLidRaiser = 1, RightEyeUpperLidRaiser = 1, LeftInnerBrowRaiser = 0.9, RightInnerBrowRaiser = 0.9, LeftOuterBrowRaiser = 0.9, RightOuterBrowRaiser = 0.9, Funneler = 0.3},
+	raiva = {LeftBrowLowerer = 1, RightBrowLowerer = 1, Corrugator = 0.8, LeftNoseWrinkler = 0.5, RightNoseWrinkler = 0.5, LipPresser = 0.5, LeftLipCornerDown = 0.4, RightLipCornerDown = 0.4},
+	medo = {LeftInnerBrowRaiser = 1, RightInnerBrowRaiser = 1, Corrugator = 0.5, LeftLipStretcher = 0.7, RightLipStretcher = 0.7, JawDrop = 0.3, LeftEyeUpperLidRaiser = 0.7, RightEyeUpperLidRaiser = 0.7},
+	triste = {LeftInnerBrowRaiser = 0.9, RightInnerBrowRaiser = 0.9, LeftLipCornerDown = 0.8, RightLipCornerDown = 0.8, Corrugator = 0.4, EyesLookDown = 0.4},
+	malandro = {LeftLipCornerPuller = 1, RightLipCornerPuller = 0.2, LeftCheekRaiser = 0.4, RightBrowLowerer = 0.5, LeftOuterBrowRaiser = 0.5, RightEyeClosed = 0.3},
+	gritando = {JawDrop = 1, LeftUpperLipRaiser = 0.6, RightUpperLipRaiser = 0.6, LeftBrowLowerer = 0.7, RightBrowLowerer = 0.7, LeftLipStretcher = 0.5, RightLipStretcher = 0.5},
+	dormindo = {LeftEyeClosed = 1, RightEyeClosed = 1},
+}
+-- rosto desenhado (cabeca classica): olhos, sobrancelhas e boca por tipo
+local DESENHO = {
+	normal = nil,
+	feliz = {olho = "ponto", sob = nil, boca = "sorriso"},
+	susto = {olho = "arregalado", sob = "alta", boca = "aberta"},
+	raiva = {olho = "ponto", sob = "brava", boca = "triste"},
+	medo = {olho = "arregalado", sob = "preocupada", boca = "tremida"},
+	triste = {olho = "ponto", sob = "preocupada", boca = "triste"},
+	malandro = {olho = "meio", sob = "uma", boca = "canto"},
+	gritando = {olho = "fechado", sob = "brava", boca = "grito"},
+	dormindo = {olho = "fechado", sob = nil, boca = "reta"},
+}
+local PRETO = Color3.fromRGB(20, 20, 20)
+local function disco(pai, cx, cy, w, h, cor)
+	local f = Instance.new("Frame"); f.AnchorPoint = Vector2.new(0.5, 0.5); f.Position = UDim2.fromScale(cx, cy); f.Size = UDim2.fromScale(w, h)
+	f.BackgroundColor3 = cor or PRETO; f.BorderSizePixel = 0
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+	f.Parent = pai; return f
+end
+local function barra(pai, cx, cy, w, h, rot)
+	local f = Instance.new("Frame"); f.AnchorPoint = Vector2.new(0.5, 0.5); f.Position = UDim2.fromScale(cx, cy); f.Size = UDim2.fromScale(w, h)
+	f.BackgroundColor3 = PRETO; f.BorderSizePixel = 0; f.Rotation = rot or 0
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+	f.Parent = pai; return f
+end
+-- arco: so a metade de baixo (sorriso) ou de cima (triste) de um circulo com contorno
+local function arco(pai, cx, cy, w, h, baixo, rot)
+	local caixa = Instance.new("Frame"); caixa.AnchorPoint = Vector2.new(0.5, 0.5); caixa.Position = UDim2.fromScale(cx, cy)
+	caixa.Size = UDim2.fromScale(w, h); caixa.BackgroundTransparency = 1; caixa.ClipsDescendants = true; caixa.Rotation = rot or 0; caixa.Parent = pai
+	local c = Instance.new("Frame"); c.Size = UDim2.fromScale(1, 2); c.Position = UDim2.fromScale(0, baixo and -1 or 0)
+	c.BackgroundTransparency = 1
+	local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.5, 0); uc.Parent = c
+	local st = Instance.new("UIStroke"); st.Thickness = 9; st.Color = PRETO; st.Parent = c
+	c.Parent = caixa
+	return caixa
+end
+local function desenha(raiz, d)
+	for _, ch in ipairs(raiz:GetChildren()) do ch:Destroy() end
+	-- olhos
+	for _, lado in ipairs({-1, 1}) do
+		local x = 0.5 + lado * 0.17
+		if d.olho == "ponto" then disco(raiz, x, 0.42, 0.11, 0.17)
+		elseif d.olho == "arregalado" then
+			disco(raiz, x, 0.41, 0.2, 0.26, Color3.fromRGB(255, 255, 255))
+			local b = disco(raiz, x, 0.41, 0.2, 0.26, PRETO); b.BackgroundTransparency = 1
+			local st = Instance.new("UIStroke"); st.Thickness = 6; st.Color = PRETO; st.Parent = b
+			disco(raiz, x, 0.42, 0.07, 0.09)
+		elseif d.olho == "meio" then
+			if lado < 0 then disco(raiz, x, 0.43, 0.11, 0.12) else barra(raiz, x, 0.44, 0.13, 0.04, 0) end
+		elseif d.olho == "fechado" then
+			arco(raiz, x, 0.42, 0.14, 0.07, d.boca ~= "grito")
+		end
+	end
+	-- sobrancelhas
+	for _, lado in ipairs({-1, 1}) do
+		local x = 0.5 + lado * 0.17
+		if d.sob == "brava" then barra(raiz, x, 0.25, 0.17, 0.045, lado * 22)
+		elseif d.sob == "preocupada" then barra(raiz, x, 0.25, 0.17, 0.045, -lado * 20)
+		elseif d.sob == "alta" then barra(raiz, x, 0.2, 0.16, 0.04, -lado * 8)
+		elseif d.sob == "uma" and lado > 0 then barra(raiz, x, 0.24, 0.17, 0.045, 14) end
+	end
+	-- boca
+	if d.boca == "sorriso" then arco(raiz, 0.5, 0.7, 0.42, 0.18, true)
+	elseif d.boca == "triste" then arco(raiz, 0.5, 0.78, 0.32, 0.12, false)
+	elseif d.boca == "aberta" then disco(raiz, 0.5, 0.74, 0.16, 0.2)
+	elseif d.boca == "grito" then
+		disco(raiz, 0.5, 0.74, 0.32, 0.3)
+		disco(raiz, 0.5, 0.82, 0.16, 0.08, Color3.fromRGB(230, 80, 90))
+	elseif d.boca == "tremida" then
+		for i = 0, 3 do barra(raiz, 0.38 + i * 0.08, 0.75 + ((i % 2 == 0) and -0.015 or 0.015), 0.09, 0.035, (i % 2 == 0) and 25 or -25) end
+	elseif d.boca == "canto" then arco(raiz, 0.56, 0.7, 0.3, 0.13, true, -12)
+	elseif d.boca == "reta" then barra(raiz, 0.5, 0.74, 0.2, 0.035, 0) end
+end
+function Anim:expressao(nome)
+	nome = nome or "normal"
+	self.expr = nome
+	local cab = self.cab
+	if not cab then return end
+	local fc = cab:FindFirstChildOfClass("FaceControls")
+	if fc then
+		self.fc = fc
+		self.fcAlvo = FC[nome] or {}
+		return
+	end
+	-- cabeca classica
+	local face = cab:FindFirstChild("face")
+	if not self.faceOrig and face and face:IsA("Decal") then self.faceOrig = face.Transparency end
+	local d = DESENHO[nome]
+	if not d then
+		if face and face:IsA("Decal") then face.Transparency = self.faceOrig or 0 end
+		if self.guiExpr then self.guiExpr.Enabled = false end
+		return
+	end
+	if face and face:IsA("Decal") then face.Transparency = 1 end
+	if not self.guiExpr then
+		local sg = Instance.new("SurfaceGui"); sg.Name = "Expressao"; sg.Face = Enum.NormalId.Front
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize = Vector2.new(200, 200); sg.LightInfluence = 1
+		sg.Adornee = cab; sg.Parent = cab
+		local raiz = Instance.new("Frame"); raiz.Name = "Rosto"; raiz.Size = UDim2.fromScale(1, 1); raiz.BackgroundTransparency = 1; raiz.Parent = sg
+		self.guiExpr = sg
+	end
+	self.guiExpr.Enabled = true
+	desenha(self.guiExpr.Rosto, d)
+end
+
 -- correr parado em cima de uma esteira (vel = velocidade da esteira, nil pra sair). alturaChao = altura da lona
 function Anim:naEsteira(vel, alturaChao)
 	self.esteiraVel = vel
@@ -560,6 +679,20 @@ function Anim:passo(dt)
 		end
 	end
 	self.hrp.CFrame = CFrame.new(self.pos.X, self.chao + self.altura, self.pos.Z) * CFrame.Angles(0, self.yaw, 0)
+	-- rosto (cabeca dinamica): cada musculo vai suave pro valor da expressao
+	if self.fc and self.fcAlvo then
+		local k = 1 - math.exp(-14 * dt)
+		self.fcAtual = self.fcAtual or {}
+		local todos = {}
+		for nomeM in pairs(self.fcAtual) do todos[nomeM] = true end
+		for nomeM in pairs(self.fcAlvo) do todos[nomeM] = true end
+		for nomeM in pairs(todos) do
+			local atual = self.fcAtual[nomeM] or 0
+			local novo = atual + ((self.fcAlvo[nomeM] or 0) - atual) * k
+			if math.abs(novo) < 0.001 and not self.fcAlvo[nomeM] then self.fcAtual[nomeM] = nil; novo = 0 else self.fcAtual[nomeM] = novo end
+			pcall(function() self.fc[nomeM] = novo end)
+		end
+	end
 end
 
 -- ===== loop global =====
