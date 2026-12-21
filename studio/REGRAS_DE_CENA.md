@@ -28,5 +28,5 @@
 ## Cosplay de Uma Musume (pedido do Sam, 21/12)
 - Garotas cavalo (Mambo, Agnes Tachyon, Special Week, Gold Ship...) são as TOP runners, as mais rápidas do servidor.
 - Só de fundo, nunca protagonista. Correm mais rápido que todo mundo (modo "top", 50 studs/s) com rastro dourado e poeira forte.
-- Visual só com itens reais do catálogo (cabelos Uma, rostos de anime, uniforme da Tracen). Nada sugestivo.
+- Visual: avatares de jogadores reais em cosplay (Personagens: Agnes_Turbo, Uma_Relampago, Pista_Dourada), visual congelado. Nada sugestivo.
 - Num vídeo sobre elas, elas podem virar o assunto, mas continuam sendo cosplayers (jogadoras), nunca a personagem original.

@@ -28,4 +28,9 @@ return {
 	{nome = "Tito_Bigode", userId = 1250512691, x = 63, z = 49, comp = "conversa", extra = {Par = "Lara_Arcoiris"}},
 	{nome = "Yasmin_XD", userId = 3084947812, x = 80, z = 64, giro = 200, comp = "parado"},     -- no plot, olhando os filhotes
 	{nome = "Guto_Relampago", userId = 1443933824, x = -20, z = -140, comp = "anda", extra = {AndaA = V(-20, 0, -140), AndaB = V(-20, 0, -220)}},
+
+	-- TOP runners: jogadores reais em cosplay de Uma Musume (21/12), as mais rapidas do servidor. So de fundo.
+	{nome = "Agnes_Turbo", userId = 10610475104, x = 18, z = -6, giro = 180, comp = "topRunner", extra = {Atraso = 0}},        -- cosplay da Agnes Tachyon
+	{nome = "Uma_Relampago", userId = 4093014477, x = 20, z = -2, giro = 180, comp = "topRunner", extra = {Atraso = 0.6}},
+	{nome = "Pista_Dourada", userId = 3443636545, x = 26, z = -420, giro = 0, comp = "topRunner", extra = {Atraso = 3, Volta = true}},
 }
