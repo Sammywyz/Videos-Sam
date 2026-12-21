@@ -30,3 +30,27 @@
 - Só de fundo, nunca protagonista. Correm mais rápido que todo mundo (modo "top", 50 studs/s) com rastro dourado e poeira forte.
 - Visual: avatares de jogadores reais em cosplay (Personagens: Agnes_Turbo, Uma_Relampago, Pista_Dourada), visual congelado. Nada sugestivo.
 - Num vídeo sobre elas, elas podem virar o assunto, mas continuam sendo cosplayers (jogadoras), nunca a personagem original.
+
+## Regras de toda cena (pedido do Sam, 21/12, valem daqui pra frente)
+- Ninguém dentro de ninguém: o Anim empurra quem chega a menos de 3 studs (Anim.DIST_MIN). Ninguém atravessa parede,
+  cerca, esteira, placa ou barraca: as rotas passam pelos vãos e o Anim.limite segura todo mundo dentro do mapa.
+- Câmera sempre enquadrando quem age; nada fora de cena, nada cortado, câmera nunca dentro de objeto nem no caminho de quem corre.
+- Toda ação com motivo visível. Quem foge corre na frente de quem persegue; o perseguidor nunca encosta (fica uns 15 studs atrás).
+- Nada parado ou chato: algo acontece a cada 1,5 a 2 s.
+- Nenhum texto de teste na tela no vídeo (legendas de teste só no modo "dragao").
+- Começo: tela preta "COMEÇAR" e depois flash branco (o 0.0s das marcas). Fim: tela preta "ACABOU". Corta fora o que vem antes e depois.
+- Regra grande, narração e legendas entram na edição, não no jogo. As marcas do Output ([MARCA]) dizem o tempo de cada coisa.
+- Final em loop: o último plano é igual ao primeiro.
+
+## Vídeo 1: "Nesse servidor, é PROIBIDO parar de correr" (modo padrão do kit)
+1. Sam correndo na esteira, de frente (gancho; regra entra na edição). 1b. Por cima do ombro, o painel SPEED subindo.
+2. Plano geral: todo mundo correndo; as TOP runners cruzam o retângulo.
+3. O Zeca para pra descansar e é lançado pro céu.
+4. Sam pula da esteira e corre pro corredor.
+5. Corredor: as TOP runners vêm de trás e passam o Sam.
+6. Neve: o Sam pega o ovo dourado correndo, na cara do guardião dormindo.
+7. O guardião acorda; o Sam leva susto e pega o turbo.
+8. Fuga: Sam na frente, guardião atrás; uma TOP runner passa os dois. O guardião não sai do corredor.
+9. Plot do Sam: solta o ovo correndo, e o ovo do like cai do céu (o botão de like vira o ovo na edição).
+10. Sam de volta na esteira, mesmo plano do começo (loop). ACABOU.
+Modos: "tour" passeia pelo mapa, "dragao" é a cena antiga de teste; qualquer outro valor roda o vídeo.

@@ -302,6 +302,7 @@ end
 
 -- ================= ator =================
 local ATORES = {}
+local separar
 
 local C0ORIG = setmetatable({}, {__mode = "k"})
 function Anim:_achaJuntas(avisar)
@@ -762,6 +763,39 @@ function Anim:passo(dt)
 	end
 end
 
+-- ===== ninguem dentro de ninguem =====
+-- REGRA: dois personagens nunca ficam um dentro do outro. Antes de cada quadro, quem esta perto demais e
+-- empurrado pro lado (quem esta na esteira nao sai do lugar; quem tem semColisao, ex.: voando, e ignorado).
+-- Anim.limite (opcional, o Diretor define): funcao que segura a posicao dentro do mapa (sem atravessar parede).
+Anim.DIST_MIN = 3.1
+separar = function()
+	local n = #ATORES
+	for i = 1, n do
+		local a = ATORES[i]
+		if not a.semColisao then
+			for j = i + 1, n do
+				local b = ATORES[j]
+				if not b.semColisao then
+					local d = b.pos - a.pos
+					local m = d.Magnitude
+					if m < Anim.DIST_MIN then
+						local dir = m > 1e-3 and d / m or Vector3.new(1, 0, 0)
+						local fa = a.esteiraVel and 0 or 1
+						local fb = b.esteiraVel and 0 or 1
+						local soma = fa + fb
+						if soma > 0 then
+							local falta = Anim.DIST_MIN - m
+							a.pos = a.pos - dir * falta * fa / soma
+							b.pos = b.pos + dir * falta * fb / soma
+						end
+					end
+				end
+			end
+			if Anim.limite and not a.esteiraVel then a.pos = Anim.limite(a.pos) end
+		end
+	end
+end
+
 -- ===== loop global =====
 local ligado = false
 function Anim.ligar()
@@ -776,6 +810,7 @@ function Anim.ligar()
 	RunS.Stepped:Connect(function(_, dt)
 		dt = math.min(dt, 1 / 20)
 		quadros = quadros + 1
+		separar()
 		for i = #ATORES, 1, -1 do
 			local a = ATORES[i]
 			if a.model.Parent then

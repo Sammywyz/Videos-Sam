@@ -184,6 +184,13 @@ local function plot(cx, cz, w, d, abre, dono, idx)
 			cerca(l[1], l[2], m)
 		end
 	end
+	if dono == "Sam" then
+		-- plot do Sam: ovos e filhotes no canto do fundo, livres do caminho que ele faz correndo no video
+		for k, q in ipairs({{-13, -11}, {-13, -7}, {-9, -11}}) do ovo(Vector3.new(cx + q[1], 0, cz + q[2]), coresOvo[(idx + k) % #coresOvo + 1], "basico", m) end
+		filhote(Vector3.new(cx - 12, 0, cz + 11), coresOvo[1]:Lerp(rgb(255, 255, 255), 0.25), math.rad(160), 40, m)
+		filhote(Vector3.new(cx - 6, 0, cz + 12), coresOvo[4]:Lerp(rgb(255, 255, 255), 0.25), math.rad(200), 35, m)
+		return m
+	end
 	for k = 1, 2 + (idx % 2) do
 		ovo(Vector3.new(cx + math.random(-w/2 + 4, w/2 - 4), 0, cz + math.random(-d/2 + 4, d/2 - 4)), coresOvo[(idx + k) % #coresOvo + 1], "basico", m)
 	end
@@ -194,7 +201,7 @@ local function plot(cx, cz, w, d, abre, dono, idx)
 	end
 	return m
 end
-local nomes = {"Lipe_Turbo","Kaua_Brabo07","Gu_Gamer","Lia_Fofinha","Enzo_Rapidinho","Theo_Pro","Vitao_XD","Nico_Ovo","Bia_Kawaii"}
+local nomes = {"Lipe_Turbo","Kaua_Brabo07","Gu_Gamer","Lia_Fofinha","Enzo_Rapidinho","Sam","Vitao_XD","Nico_Ovo","Bia_Kawaii"}
 -- 5 plots no fundo (abertos pro sul) e 2 em cada lado da frente (abertos pro centro)
 for i = 0, 4 do plot(-80 + i * 40, 68, 32, 30, "sul", nomes[i + 1], i + 1) end
 plot(-82, 22, 34, 30, "leste", nomes[6], 6)
