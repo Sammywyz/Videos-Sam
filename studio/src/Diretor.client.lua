@@ -277,19 +277,21 @@ end)
 -- ================= dragao: dorme (respira, Zzz), acorda e corre a galope =================
 local Dragao = {pos = V3(-14, 0, -556), yaw = math.rad(-90), vel = 0, fase = 0, acordado = false, lev = 0}
 task.spawn(function()
-	local dr = workspace:WaitForChild("Mapa"):WaitForChild("Dragao", 15)
+	local dr = workspace:WaitForChild("Mapa"):WaitForChild("Guardiao", 15)
 	if not dr then return end
 	local ninho = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
 	Dragao.pos = V3(ninho.X, 0, ninho.Z)
 	local base0 = CFrame.new(ninho) * CFrame.Angles(0, math.rad(-90), 0)
 	Dragao.model = dr
 	local resp, pecas = {}, {}
+	local PULA = dr:GetAttribute("Pula") -- golem: o corpo todo anda aos pulos
 	local CABECA = {Cabeca = 1, Focinho = 1, FocinhoClaro = 1, Narina = 1, OlhoFechado = 1, OlhoAberto = 1, Pupila = 1, Bochecha = 1, Chifre = 1, ChifrePonta = 1, Orelha = 1}
 	for _, p in ipairs(dr:GetChildren()) do
 		if p:IsA("BasePart") and not p:GetAttribute("Fixo") then
 			local rel = base0:ToObjectSpace(p.CFrame)
 			local g = "corpo"
-			if p.Name == "PataFrente" or (p.Name == "Garra" and rel.Position.Z < -8) then g = "frente"
+			if PULA then g = "corpo"
+			elseif p.Name == "PataFrente" or (p.Name == "Garra" and rel.Position.Z < -8) then g = "frente"
 			elseif p.Name == "PeTras" or (p.Name == "Garra" and rel.Position.Z > -3) then g = "tras"
 			elseif p.Name == "Coxa" then g = "coxa"
 			elseif p.Name == "Rabo" or p.Name == "RaboCristal" then g = "rabo"
@@ -325,7 +327,8 @@ task.spawn(function()
 	poeira.Rate = 0; poeira.Lifetime = NumberRange.new(0.8, 1.4); poeira.Speed = NumberRange.new(3, 7); poeira.SpreadAngle = Vector2.new(60, 60)
 	poeira.Size = NumberSequence.new(2.5, 6); poeira.Transparency = NumberSequence.new(0.4, 1); poeira.Color = ColorSequence.new(Color3.fromRGB(235, 240, 250))
 	poeira.EmissionDirection = Enum.NormalId.Top; poeira.Acceleration = V3(0, 3, 0)
-	local apo = Instance.new("Attachment"); apo.Position = V3(0, -2.6, 0); apo.Parent = dr.PrimaryPart or cab; poeira.Parent = apo
+	local pp = dr.PrimaryPart or cab
+	local apo = Instance.new("Attachment"); apo.Position = V3(0, -pp.Size.Y / 2 + 0.3, 0); apo.Parent = pp; poeira.Parent = apo
 	Dragao.poeira = poeira
 	RunS.RenderStepped:Connect(function(dt)
 		local t = os.clock()
@@ -357,13 +360,13 @@ task.spawn(function()
 		else
 			Dragao.vel = math.max(0, Dragao.vel - 60 * dt)
 		end
-		Dragao.lev = Dragao.lev + (1.3 - Dragao.lev) * (1 - math.exp(-4 * dt)) -- levanta o corpo ao acordar
-		Dragao.fase = (Dragao.fase + Dragao.vel * dt / 13) % 1
+		Dragao.lev = Dragao.lev + ((PULA and 0 or 1.3) - Dragao.lev) * (1 - math.exp(-4 * dt)) -- levanta o corpo ao acordar
+		Dragao.fase = (Dragao.fase + Dragao.vel * dt / (PULA and 11 or 13)) % 1
 		local g = math.clamp(Dragao.vel / 12, 0, 1)
 		local f = Dragao.fase * math.pi * 2
 		poeira.Rate = Dragao.vel > 18 and 70 or 0
 		local baseCF = CFrame.new(Dragao.pos.X, 0, Dragao.pos.Z) * CFrame.Angles(0, Dragao.yaw, 0)
-		local bob = math.abs(math.sin(f)) * 0.7 * g
+		local bob = math.abs(math.sin(f)) * (PULA or 0.7) * g
 		for _, x in ipairs(pecas) do
 			local e
 			if x.g == "frente" then
@@ -376,6 +379,9 @@ task.spawn(function()
 				e = CFrame.new(math.sin(t * 6 + x.rel.Position.Z * 0.5) * (0.3 + 0.6 * g), Dragao.lev + bob, 0)
 			elseif x.g == "cabeca" then
 				e = CFrame.new(0, Dragao.lev * 1.3 + bob + math.sin(f * 2) * 0.35 * g, 0)
+			elseif PULA then
+				-- pulo: sobe, inclina pra frente no ar e amassa um pouco quando bate no chao
+				e = CFrame.new(0, bob, 0) * CFrame.Angles(-math.cos(f) * 0.12 * g, 0, math.sin(t * 2) * 0.03)
 			else
 				e = CFrame.new(0, Dragao.lev + bob, 0)
 			end
@@ -485,7 +491,7 @@ local function roteiro()
 	-- O Sam foge pro lado dos plots (pra LONGE dela) e ela corre ATRAS dele.
 	local NINHO = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
 	local OVO = V3(NINHO.X + 14, 0, NINHO.Z)
-	local CAB_DRAGAO = V3(NINHO.X + 8, 3.6, NINHO.Z)
+	local CAB_DRAGAO = V3(NINHO.X + 5, 6.5, NINHO.Z) -- olhos do golem guardiao
 	sam:colocar(V3(14, 0, -500), sam:yawPara(OVO))
 	mae:colocar(V3(20, 0, -660), mae:yawPara(V3(12, 0, -600)))
 	local cabSam = function() return sam:cabeca() end
@@ -511,13 +517,13 @@ local function roteiro()
 	corte({alvo = cabSam, rel = sam, de = V3(8, 1.2, -4), dur = 1, f0 = 50, suave = 0.15})
 	sam:irPara({V3(9, 0, -528)}, "andar")
 
-	legenda("Na ponta do pe (pra nao acordar o dragao)")
+	legenda("Na ponta do pe (pra nao acordar o guardiao)")
 	sam:olhar(CAB_DRAGAO)
 	sam:expressao("medo")
 	corte({alvo = cabSam, rel = sam, de = V3(3.5, -0.6, -7), para = V3(2.6, -0.5, -5.5), dur = 3, f0 = 48, f1 = 44, suave = 0.2})
 	sam:irPara({V3(5, 0, -544), V3(OVO.X + 2.1, 0, OVO.Z + 0.4)}, "fininho", true)
 	task.wait(2.6)
-	legenda("Dragao dormindo")
+	legenda("Guardiao dormindo")
 	corte({alvo = function() return CAB_DRAGAO end, de = V3(7, 1.2, 7), para = V3(6, 1, 5.5), dur = 2.2, f0 = 46, f1 = 40})
 	while sam.rota do task.wait() end
 	sam:olhar(nil)
@@ -558,7 +564,7 @@ local function roteiro()
 	sam:acao("susto")
 	tremida = 0
 
-	legenda("O dragao acordou!")
+	legenda("O guardiao acordou!")
 	-- a gritaria acorda o dragao: os dois olham pra ele
 	if Dragao.acordar then
 		sam:olhar(function() return Dragao.cabeca() end); mae:olhar(function() return Dragao.cabeca() end)

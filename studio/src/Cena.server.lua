@@ -31,9 +31,10 @@ local function ovo(pos, cor, tipo, pai, tam)
 	local mesh = Instance.new("SpecialMesh"); mesh.MeshType = Enum.MeshType.Sphere; mesh.Parent = corpo
 	corpo.Parent = m; m.PrimaryPart = corpo
 	local corPinta, matPinta = Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic
-	if tipo == "secreto" then corpo.Color = Color3.fromRGB(20, 15, 30); corPinta = cor; matPinta = Enum.Material.Neon
+	if tipo == "secreto" then corpo.Color = Color3.fromRGB(45, 20, 75); corPinta = cor; matPinta = Enum.Material.Neon
 	elseif tipo == "divino" then corpo.Material = Enum.Material.SmoothPlastic; corpo.Reflectance = 0.2; corPinta = Color3.fromRGB(255, 250, 225); matPinta = Enum.Material.SmoothPlastic end
 	local pintas = { {0.4, 0.6}, {1.2, 2.2}, {1.5, 4.0}, {2.1, 1.0}, {2.0, 3.2}, {0.9, 5.2}, {2.5, 5.0}, {1.7, 0.1} }
+	if tipo == "secreto" then pintas = {} end -- o secreto ganha espinhos, olhos e rachaduras (abaixo)
 	for _, pp in ipairs(pintas) do
 		local phi, th = pp[1], pp[2]
 		local n = Vector3.new(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
@@ -46,7 +47,38 @@ local function ovo(pos, cor, tipo, pai, tam)
 		local w = Instance.new("WeldConstraint"); w.Part0 = corpo; w.Part1 = sp; w.Parent = sp
 	end
 	if tipo == "secreto" then
-		local l = Instance.new("PointLight"); l.Color = cor; l.Range = 10; l.Brightness = 2; l.Parent = corpo
+		local ROXO = Color3.fromRGB(200, 90, 255)
+		local function naCasca(phi, th, dentro)
+			local n = Vector3.new(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
+			return corpo.Position + Vector3.new(n.X * a, n.Y * b, n.Z * a) * (dentro or 0.98), Vector3.new(n.X / a, n.Y / b, n.Z / a).Unit
+		end
+		local function grudado(p) p.Anchored = true; p.CanCollide = false; p.Parent = m; local w = Instance.new("WeldConstraint"); w.Part0 = corpo; w.Part1 = p; w.Parent = p end
+		-- espinhos pretos (mais no topo), fininhos e pontudos
+		for i = 0, 13 do
+			local phi = (i < 6) and 0.35 + (i % 2) * 0.25 or 0.9 + (i % 3) * 0.45
+			local pos, n = naCasca(phi, i * 2.4)
+			local e = Instance.new("WedgePart"); e.Name = "Espinho"; e.Size = Vector3.new(0.3, 1.3, 0.6) * tam; e.Color = Color3.fromRGB(15, 10, 20)
+			e.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.new(0, 0.55 * tam, 0)
+			grudado(e)
+		end
+		-- olhos roxos (um grande na frente) e rachaduras
+		for i, o in ipairs({{1.55, 4.71, 1}, {1.0, 3.9, 0.6}, {1.1, 5.6, 0.55}, {2.1, 4.3, 0.5}}) do
+			local pos, n = naCasca(o[1], o[2], 1.0)
+			local ol = Instance.new("Part"); ol.Name = "Olho"; ol.Size = Vector3.new(0.9, 1.2, 0.2) * tam * o[3]; ol.Material = Enum.Material.Neon; ol.Color = ROXO
+			ol.CFrame = CFrame.lookAt(pos, pos + n)
+			local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = ol
+			grudado(ol)
+			local pu = Instance.new("Part"); pu.Name = "Pupila"; pu.Size = Vector3.new(0.18, 0.8, 0.22) * tam * o[3]; pu.Color = Color3.fromRGB(20, 5, 30)
+			pu.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.new(0, 0, -0.05 * tam)
+			grudado(pu)
+		end
+		for i = 0, 5 do
+			local pos, n = naCasca(1.9 + (i % 2) * 0.15, 4.3 + i * 0.16, 1.0)
+			local r = Instance.new("Part"); r.Name = "Rachadura"; r.Size = Vector3.new(0.12, 0.55, 0.08) * tam; r.Material = Enum.Material.Neon; r.Color = ROXO
+			r.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.Angles(0, 0, math.rad((i % 2 == 0) and 40 or -40))
+			grudado(r)
+		end
+		local l = Instance.new("PointLight"); l.Color = ROXO; l.Range = 8; l.Brightness = 0.8; l.Shadows = false; l.Parent = corpo
 	elseif tipo == "divino" then
 		local l = Instance.new("PointLight"); l.Color = cor; l.Range = 9; l.Brightness = 1; l.Shadows = false; l.Parent = corpo
 		local sk = Instance.new("Sparkles"); sk.SparkleColor = Color3.fromRGB(255, 240, 170); sk.Parent = corpo
@@ -188,21 +220,155 @@ local biomas = { -- nome, chao1, chao2, parede1, parede2, cor do ovo, material d
 	{"Cosmico", rgb(40,20,70), rgb(25,10,50), rgb(50,25,90), rgb(30,15,60), rgb(210,120,255)},
 }
 local SEG = 120
--- bicho dormindo de bloco (corpo, cabeca, patas, olhos fechados e "Zzz")
-local function bicho(pos, cor, rot)
-	local m = Instance.new("Model"); m.Name = "BichoDormindo"; m.Parent = corredor
-	local cf = CFrame.new(pos) * CFrame.Angles(0, rot, 0)
-	part("Corpo", Vector3.new(4, 2.6, 6), cf * CFrame.new(0, 1.6, 0), cor, nil, nil, m)
-	part("Cabeca", Vector3.new(3, 2.6, 2.6), cf * CFrame.new(0, 1.5, -4), cor, nil, nil, m)
-	for _, sx in ipairs({-0.7, 0.7}) do
-		part("OlhoFechado", Vector3.new(0.7, 0.15, 0.1), cf * CFrame.new(sx, 1.9, -5.32), rgb(20,20,20), Enum.Material.SmoothPlastic, nil, m)
-		part("Orelha", Vector3.new(0.6, 0.9, 0.6), cf * CFrame.new(sx, 3.2, -3.6), cor, nil, nil, m)
+-- ===== CRIATURAS no estilo do jogo (referencias do Sam): blocos com studs, olhos que brilham =====
+-- tipos: galinha, touro (chifres de fogo), golem (cubo de pedra com rachaduras que brilham), crocodilo (em pe)
+-- pal = {corpo, detalhe, olho, extra}. A frente da criatura e -Z. s = escala.
+local function criatura(tipo, cf, pal, pai, s, nomeModelo)
+	s = s or 1
+	local m = Instance.new("Model"); m.Name = nomeModelo or ("Criatura_" .. tipo); m.Parent = pai or mapa
+	local R = CFrame.Angles
+	local function peca(nome, tam, rel, cor, classe, mat)
+		local p = Instance.new(classe or "Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false
+		p.Size = tam * s
+		local pos = rel.Position * s
+		p.CFrame = cf * (CFrame.new(pos) * (rel - rel.Position))
+		p.Color = cor; p.Material = mat or Enum.Material.Plastic
+		if (mat or Enum.Material.Plastic) == Enum.Material.Plastic then
+			for _, f in ipairs({"TopSurface","BottomSurface","LeftSurface","RightSurface","FrontSurface","BackSurface"}) do p[f] = STUD end
+		else
+			p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		end
+		p.Parent = m; return p
 	end
-	for _, p in ipairs({{-1.4,-2},{1.4,-2},{-1.4,2},{1.4,2}}) do part("Pata", Vector3.new(1, 0.6, 1.4), cf * CFrame.new(p[1], 0.3, p[2]), cor, nil, nil, m) end
-	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.fromScale(3, 2); bb.StudsOffset = Vector3.new(0, 4, 0); bb.Adornee = m:FindFirstChild("Cabeca"); bb.Parent = m
+	local function neon(nome, tam, rel, cor, classe)
+		local p = peca(nome, tam, rel, cor, classe, Enum.Material.Neon); return p
+	end
+	-- quadradinhos em relevo (como nas referencias) numa face: centro, normal (eixo), quantidade
+	local function relevos(cor, centro, eixo, larg, alt, n)
+		for i = 1, n do
+			local u, v = (math.random() - 0.5) * larg, (math.random() - 0.5) * alt
+			local off
+			if eixo == "x" then off = Vector3.new(0, v, u) elseif eixo == "z" then off = Vector3.new(u, v, 0) else off = Vector3.new(u, 0, v) end
+			local t = eixo == "x" and Vector3.new(0.2, 0.7, 0.7) or (eixo == "z" and Vector3.new(0.7, 0.7, 0.2) or Vector3.new(0.7, 0.2, 0.7))
+			peca("Relevo", t, CFrame.new(centro + off), cor)
+		end
+	end
+	local C = CFrame.new
+	local V = Vector3.new
+	local corpoP
+	if tipo == "galinha" then
+		local B, VERM, LAR = pal[1], rgb(220, 30, 30), rgb(245, 170, 60)
+		corpoP = peca("Corpo", V(4, 3.4, 4.6), C(0, 3.2, 0.4), B)
+		peca("Cabeca", V(2.8, 3, 2.6), C(0, 5.6, -1.6), B)
+		for i, z in ipairs({-2.3, -1.6, -0.9}) do peca("Crista", V(0.8, 0.8, 0.8), C(0, (i == 2) and 7.6 or 7.3, z), VERM) end
+		peca("Bico", V(1.6, 1.1, 1.2), C(0, 5.2, -3.3), LAR); peca("BicoBaixo", V(1.2, 0.5, 0.9), C(0, 4.5, -3.2), LAR)
+		peca("Barbela", V(0.6, 0.9, 0.4), C(0, 3.9, -3.0), VERM)
+		for _, sx in ipairs({-1, 1}) do
+			peca("OlhoAberto", V(0.6, 0.9, 0.1), C(sx * 0.9, 6.1, -2.92), rgb(15, 15, 15), nil, Enum.Material.SmoothPlastic).Transparency = 1
+			peca("OlhoFechado", V(0.7, 0.15, 0.1), C(sx * 0.9, 6.0, -2.92), rgb(15, 15, 15), nil, Enum.Material.SmoothPlastic)
+			peca("Asa", V(0.5, 2.2, 3.2), C(sx * 2.2, 3.4, 0.6), B)
+			peca("Perna", V(0.4, 1.6, 0.4), C(sx * 0.9, 0.8, 0.4), LAR)
+			peca("Pe", V(1, 0.25, 1.2), C(sx * 0.9, 0.12, 0), LAR)
+		end
+		peca("Rabo", V(2.4, 1.8, 1.4), C(0, 4.8, 2.9) * R(math.rad(25), 0, 0), B)
+		relevos(B, V(2.05, 3.2, 0.4), "x", 3.6, 2.6, 4); relevos(B, V(-2.05, 3.2, 0.4), "x", 3.6, 2.6, 4)
+	elseif tipo == "touro" then
+		local P, BEGE, FOGO = pal[1], pal[2], pal[3]
+		corpoP = peca("Corpo", V(7, 5, 9), C(0, 4.4, 0.8), P)
+		peca("Corcunda", V(6, 2.2, 4), C(0, 7.4, -1.2), P)
+		peca("Peito", V(5, 3.4, 2.2), C(0, 3.8, -3.6), BEGE)
+		peca("Cabeca", V(3.8, 3.4, 3.4), C(0, 5.8, -5.2), P)
+		peca("Focinho", V(2.8, 1.8, 1.6), C(0, 4.6, -7.0), BEGE)
+		local arg = peca("Argola", V(0.25, 1.4, 1.4), C(0, 3.6, -7.85) * R(0, math.rad(90), 0), rgb(240, 180, 40), nil, Enum.Material.Metal)
+		arg.Shape = Enum.PartType.Cylinder; arg.Transparency = 0
+		for _, sx in ipairs({-1, 1}) do
+			peca("OlhoFechado", V(1, 0.2, 0.15), C(sx * 0.95, 6.3, -6.93) * R(0, 0, sx * math.rad(-15)), rgb(25, 25, 25), nil, Enum.Material.SmoothPlastic)
+			neon("OlhoAberto", V(1, 0.55, 0.15), C(sx * 0.95, 6.3, -6.93) * R(0, 0, sx * math.rad(-20)), FOGO).Transparency = 1
+			peca("Orelha", V(1.4, 0.6, 0.8), C(sx * 2.4, 6.6, -5), BEGE)
+			peca("ChifreBase", V(2.2, 1.2, 1.2), C(sx * 2.8, 7.5, -5) * R(0, 0, sx * math.rad(20)), BEGE)
+			peca("ChifrePonta", V(1, 2.6, 1), C(sx * 3.9, 9.1, -5) * R(0, 0, sx * math.rad(-12)), BEGE)
+			local fogo = neon("Fogo", V(1, 1.8, 1), C(sx * 4.1, 11.1, -5) * R(math.rad(10), math.rad(30), sx * math.rad(-20)), FOGO, "WedgePart")
+			local l = Instance.new("PointLight"); l.Color = FOGO; l.Range = 9; l.Brightness = 1; l.Shadows = false; l.Parent = fogo
+			for _, z in ipairs({-2.6, 4.2}) do
+				peca("Perna", V(2, 3.2, 2), C(sx * 2.6, 2.1, z), P)
+				peca("Casco", V(2.4, 1.1, 2.4), C(sx * 2.6, 0.55, z), rgb(170, 165, 160))
+			end
+		end
+		for i = 0, 3 do peca("Espinho", V(0.6, 1.6, 1.4), C(0, 9, -2.6 + i * 1.2), P, "WedgePart") end
+		relevos(P, V(3.55, 4.6, 1), "x", 7, 3.6, 7); relevos(P, V(-3.55, 4.6, 1), "x", 7, 3.6, 7)
+	elseif tipo == "golem" then
+		local PEDRA, BRILHO = pal[1], pal[3]
+		corpoP = peca("Cabeca", V(8, 8, 8), C(0, 4.2, 0), PEDRA, nil, Enum.Material.Slate)
+		peca("Topo", V(6.4, 1.4, 6.4), C(0, 8.9, 0), PEDRA, nil, Enum.Material.Slate)
+		for i, c in ipairs({{-1.2, 0.3, 10}, {0.4, -0.5, -12}, {1.4, 0.9, 18}, {-0.2, 1.4, -6}}) do
+			local cr = neon("Cristal", V(0.8, 2.6 + i * 0.5, 0.8), C(c[1], 10.6 + i * 0.2, c[2]) * R(math.rad(c[3]), 0, math.rad(-c[3] * 0.6)), BRILHO)
+			cr.Transparency = 0.15
+		end
+		for _, sx in ipairs({-1, 1}) do
+			peca("Chifre", V(1.7, 1.7, 1.7), C(sx * 3.4, 9.9, 0.8), PEDRA, nil, Enum.Material.Slate)
+			peca("Chifre", V(1.2, 1.7, 1.2), C(sx * 3.6, 11.5, 0.8), PEDRA, nil, Enum.Material.Slate)
+			neon("ChifrePonta", V(0.6, 1.6, 0.6), C(sx * 3.7, 13, 0.8), BRILHO)
+			peca("Sobrancelha", V(2.3, 0.7, 0.6), C(sx * 1.7, 6.8, -4.05) * R(0, 0, sx * math.rad(-14)), PEDRA, nil, Enum.Material.Slate)
+			peca("OlhoFechado", V(1.6, 0.25, 0.2), C(sx * 1.7, 5.7, -4.05), rgb(25, 28, 38), nil, Enum.Material.SmoothPlastic)
+			neon("OlhoAberto", V(1.6, 0.9, 0.2), C(sx * 1.7, 5.8, -4.08), BRILHO).Transparency = 1
+		end
+		peca("Nariz", V(2.4, 2.2, 0.9), C(-1.1, 3.4, -4.4) * R(0, 0, math.rad(12)), PEDRA, nil, Enum.Material.Slate)
+		for _, r in ipairs({{1.9, 3.0, -4.3, 1.3}, {2.6, 1.2, -4.2, 1}, {-3.0, 6.2, -4.2, 0.9}, {4.2, 5, 1.5, 1.2}, {-4.2, 2.4, -1, 1.1}, {4.2, 1.6, -2, 0.8}}) do
+			peca("Rocha", V(r[4], r[4] * 0.8, r[4]), C(r[1], r[2], r[3]) * R(0, math.rad(25), math.rad(15)), PEDRA:Lerp(rgb(0, 0, 0), 0.1), nil, Enum.Material.Slate)
+		end
+		-- rachaduras que brilham (zigue-zague)
+		local function racha(x0, y0, zf, lado)
+			local x, y = x0, y0
+			for i = 1, 4 do
+				local ang = (i % 2 == 0) and 35 or -35
+				local seg = neon("Rachadura", V(0.18, 1.1, 0.12), C(x, y, zf) * R(0, lado or 0, math.rad(ang)), BRILHO)
+				x = x + math.sin(math.rad(-ang)) * 0.55; y = y - 0.95
+			end
+		end
+		racha(0.6, 4.2, -4.07); racha(-2.6, 6.4, -4.07); racha(2.8, 5.6, -4.07)
+		local luz = Instance.new("PointLight"); luz.Color = BRILHO; luz.Range = 14; luz.Brightness = 0.8; luz.Shadows = false; luz.Parent = corpoP
+	elseif tipo == "crocodilo" then
+		local VD, BEGE, OLHO, GARRA = pal[1], pal[2], pal[3], pal[4]
+		for _, sx in ipairs({-1, 1}) do
+			peca("Perna", V(1.7, 3, 1.9), C(sx * 1.35, 1.6, 0.4), VD)
+			peca("Pe", V(2, 0.8, 2.6), C(sx * 1.4, 0.4, -0.3), VD)
+			for g = -1, 1 do peca("Garra", V(0.4, 0.4, 0.6), C(sx * 1.4 + g * 0.6, 0.3, -1.8), GARRA) end
+			peca("Braco", V(1.3, 3.4, 1.3), C(sx * 3.0, 5.0, -0.3), VD)
+			for g = -1, 1 do peca("Garra", V(0.35, 0.7, 0.35), C(sx * 3.0 + g * 0.35, 3.0, -0.6), GARRA) end
+			peca("OlhoFechado", V(0.7, 0.15, 0.15), C(sx * 1.05, 8.75, -2.05), rgb(20, 30, 20), nil, Enum.Material.SmoothPlastic)
+			neon("OlhoAberto", V(0.6, 0.55, 0.15), C(sx * 1.05, 8.75, -2.07), OLHO).Transparency = 1
+		end
+		corpoP = peca("Tronco", V(4.6, 4.6, 3.2), C(0, 5.4, 0.2), VD)
+		peca("Barriga", V(3.2, 4, 0.3), C(0, 5.2, -1.45), BEGE)
+		peca("Ombros", V(6.6, 1.8, 2.6), C(0, 7.1, 0.1), VD)
+		peca("Cabeca", V(3, 2.2, 3), C(0, 8.4, -0.9), VD)
+		peca("Focinho", V(2.3, 1.1, 3.2), C(0, 8.05, -3.6), VD)
+		peca("Mandibula", V(2.1, 0.6, 3), C(0, 7.3, -3.4), BEGE)
+		for i = 0, 4 do for _, sx in ipairs({-1, 1}) do peca("Dente", V(0.25, 0.35, 0.25), C(sx * 0.95, 7.55, -2.5 - i * 0.55), rgb(245, 245, 235), nil, Enum.Material.SmoothPlastic) end end
+		for i = 0, 3 do peca("Espinho", V(0.5, 1.2, 1.1), C(0, 7.8 - i * 1.3, 1.85 + i * 0.1), VD:Lerp(rgb(0, 0, 0), 0.25), "WedgePart") end
+		for i, r in ipairs({{1.7, 1.5, 2.6, 2.6}, {1.3, 1.1, 2.2, 4.6}, {0.9, 0.8, 2, 6.4}}) do peca("Rabo", V(r[1], r[2], r[3]), C(0, 2.8 - i * 0.7, r[4] - 0.6), VD) end
+		relevos(VD, V(2.35, 5.4, 0.2), "x", 2.6, 3.6, 4); relevos(VD, V(-2.35, 5.4, 0.2), "x", 2.6, 3.6, 4)
+	end
+	m.PrimaryPart = corpoP
+	-- dormindo: "Zzz" em cima
+	local cab = m:FindFirstChild("Cabeca") or corpoP
+	local bb = Instance.new("BillboardGui"); bb.Name = "Zzz"; bb.Size = UDim2.fromScale(3 * s, 2 * s); bb.StudsOffset = Vector3.new(0, 3.5 * s, 0); bb.Adornee = cab; bb.Parent = cab
 	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "Zzz"; tl.TextScaled = true
 	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(255, 255, 255); tl.TextStrokeTransparency = 0; tl.Parent = bb
+	return m
 end
+-- qual criatura cuida dos ovos em cada bioma e as cores dela
+local CRIATURAS = {
+	Floresta = {"galinha", {rgb(245, 245, 250)}},
+	Praia = {"galinha", {rgb(250, 235, 200)}},
+	Deserto = {"golem", {rgb(165, 125, 80), nil, rgb(255, 150, 40)}},
+	Savana = {"touro", {rgb(110, 70, 45), rgb(225, 210, 180), rgb(255, 140, 30)}},
+	Neve = {"golem", {rgb(45, 48, 62), nil, rgb(110, 220, 255)}},
+	Pantano = {"crocodilo", {rgb(40, 90, 60), rgb(220, 205, 160), rgb(255, 60, 40), rgb(130, 70, 200)}},
+	Vulcao = {"touro", {rgb(35, 35, 40), rgb(225, 210, 180), rgb(255, 140, 30)}},
+	Cristal = {"golem", {rgb(120, 90, 160), nil, rgb(255, 140, 230)}},
+	Cosmico = {"crocodilo", {rgb(45, 25, 80), rgb(150, 120, 200), rgb(200, 120, 255), rgb(230, 90, 255)}},
+}
 for bi, b in ipairs(biomas) do
 	local z1 = -(bi - 1) * SEG; local z0 = z1 - SEG
 	local f = Instance.new("Folder", corredor); f.Name = b[1]
@@ -210,7 +376,7 @@ for bi, b in ipairs(biomas) do
 	parede(-CORR - T/2, z1, -CORR - T/2, z0, f, b[4], b[5])
 	parede(CORR + T/2, z1, CORR + T/2, z0, f, b[4], b[5])
 	placa(Vector3.new(-CORR + 6, 7, z1 - 4), 0, b[1], f)
-	-- no bioma da cena (Neve) o meio fica livre pro dragao e pra correria; ovos e bichos vao pras beiradas
+	-- no bioma da cena (Neve) o meio fica livre pro guardiao e pra correria; ovos e bichos vao pras beiradas
 	-- e ninguem fica na faixa x 16..28, por onde os figurantes passam correndo com ovo
 	local function xLivre(m)
 		if b[1] == "Neve" then return math.random(29, CORR - 4) end
@@ -220,103 +386,41 @@ for bi, b in ipairs(biomas) do
 	end
 	for k = 1, 8 do
 		local tipo = (k == 8 and bi >= 6) and "secreto" or "basico"
-		ovo(Vector3.new(xLivre(6), 0, math.random(z0 + 6, z1 - 6)), b[6], tipo, f)
+		ovo(Vector3.new(xLivre(6), 0, math.random(z0 + 6, z1 - 6)), b[6], tipo, f, tipo == "secreto" and 1.35 or nil)
 	end
-	for k = 1, 3 do bicho(Vector3.new(xLivre(8), 0, math.random(z0 + 10, z1 - 10)), b[6]:Lerp(rgb(255,255,255), 0.3), math.rad(math.random(0, 359))) end
+	local cr = CRIATURAS[b[1]]
+	for k = 1, 3 do
+		local x, z = xLivre(9), math.random(z0 + 12, z1 - 12)
+		criatura(cr[1], CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(math.random(0, 359)), 0), cr[2], f, cr[1] == "golem" and 0.6 or 0.8)
+	end
 end
 parede(-CORR - T/2, -#biomas * SEG - T/2, CORR + T/2, -#biomas * SEG - T/2, corredor, biomas[#biomas][4], biomas[#biomas][5]) -- fim do corredor
 
--- ===== dragao de gelo dormindo no bioma Neve, com o ovo dourado no ninho (o "bicho de verdade" da cena) =====
-local function dragao(base)
-	local m = Instance.new("Model"); m.Name = "Dragao"; m.Parent = mapa
-	local CORPO, BARRIGA, CHIFRE = rgb(150, 205, 245), rgb(235, 246, 255), rgb(250, 250, 255)
-	local ESPINHO, ESCURO, BOCHECHA = rgb(100, 165, 230), rgb(30, 40, 70), rgb(255, 150, 190)
-	local function bola(nome, tam, rel, cor, mat, extra)
-		local p = Instance.new("Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false
-		p.Size = tam; p.CFrame = base * rel; p.Color = cor; p.Material = mat or Enum.Material.SmoothPlastic
-		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
-		local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = p
-		if extra then for k, x in pairs(extra) do p:SetAttribute(k, x) end end
-		p.Parent = m; return p
-	end
-	local function bloco(nome, tam, rel, cor, classe, mat)
-		local p = Instance.new(classe or "Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false
-		p.Size = tam; p.CFrame = base * rel; p.Color = cor; p.Material = mat or Enum.Material.SmoothPlastic
-		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Parent = m; return p
-	end
-	local R = CFrame.Angles; local C = CFrame.new
-	-- corpo deitado (frente = -Z), barriga, peito
-	local corpoD = bola("Corpo", Vector3.new(7.5, 5.4, 11), C(0, 2.9, 0), CORPO, nil, {Respira = 1})
-	m.PrimaryPart = corpoD
-	bola("Peito", Vector3.new(5, 3.8, 3.4), C(0, 2.5, -4.6), BARRIGA, nil, {Respira = 1})
-	-- cabeca apoiada nas patas
-	local cab = bola("Cabeca", Vector3.new(5.6, 4.8, 5.2), C(0, 2.7, -8), CORPO)
-	bola("Focinho", Vector3.new(3.8, 2.5, 3.4), C(0, 2, -10.4), CORPO)
-	bola("FocinhoClaro", Vector3.new(3.2, 1.3, 2.6), C(0, 1.35, -10.7), BARRIGA)
-	for _, sx in ipairs({-1, 1}) do
-		bola("Narina", Vector3.new(0.4, 0.3, 0.3), C(sx * 0.7, 2.75, -11.95), ESCURO)
-		-- olhos fechados (risquinho curvo) e bochecha rosada
-		bloco("OlhoFechado", Vector3.new(1.1, 0.16, 0.12), C(sx * 1.35, 3.55, -10.18) * R(0, sx * 0.25, sx * -0.28), ESCURO)
-		-- olhos abertos (escondidos ate ele acordar)
-		local oa = bola("OlhoAberto", Vector3.new(1.2, 1.3, 0.5), C(sx * 1.35, 3.6, -10.05) * R(0, sx * 0.25, 0), rgb(255, 255, 255)); oa.Transparency = 1
-		local pu = bola("Pupila", Vector3.new(0.55, 0.8, 0.3), C(sx * 1.3, 3.55, -10.3) * R(0, sx * 0.25, 0), ESCURO); pu.Transparency = 1
-		bola("Bochecha", Vector3.new(1, 0.55, 0.2), C(sx * 1.95, 2.85, -9.85) * R(0, sx * 0.45, 0), BOCHECHA, Enum.Material.SmoothPlastic)
-		-- chifres pra tras
-		bola("Chifre", Vector3.new(0.75, 0.75, 2.8), C(sx * 1.4, 5.1, -6.9) * R(math.rad(30), sx * math.rad(-12), 0), CHIFRE)
-		bola("ChifrePonta", Vector3.new(0.45, 0.45, 1.4), C(sx * 1.55, 5.75, -5.45) * R(math.rad(50), sx * math.rad(-14), 0), CHIFRE)
-		-- orelha/barbatana
-		bloco("Orelha", Vector3.new(0.3, 1.6, 1.8), C(sx * 2.7, 3.9, -7.2) * R(0, 0, sx * math.rad(-40)), ESPINHO, "WedgePart")
-		-- patas da frente (a cabeca deita nelas) com garrinhas
-		bola("PataFrente", Vector3.new(1.9, 1.4, 3.6), C(sx * 1.9, 0.75, -9.4), CORPO)
-		for g = -1, 1 do bola("Garra", Vector3.new(0.4, 0.4, 0.5), C(sx * 1.9 + g * 0.55, 0.45, -11.15), CHIFRE) end
-		-- coxas e pes de tras
-		bola("Coxa", Vector3.new(2.8, 3.4, 4.4), C(sx * 3.4, 2.1, 2.4), CORPO)
-		bola("PeTras", Vector3.new(2, 1, 3.2), C(sx * 3.6, 0.5, 0.2), CORPO)
-		for g = -1, 1 do bola("Garra", Vector3.new(0.4, 0.4, 0.5), C(sx * 3.6 + g * 0.55, 0.35, -1.45), CHIFRE) end
-		-- asinhas dobradas nas costas
-		bloco("AsaOsso", Vector3.new(0.45, 0.45, 4.4), C(sx * 2.7, 5.6, 0.4) * R(math.rad(-10), 0, sx * math.rad(-35)), ESPINHO)
-		bloco("AsaPele", Vector3.new(0.2, 2.4, 4), C(sx * 3.3, 4.7, 0.6) * R(math.rad(-10), 0, sx * math.rad(-35)), ESPINHO:Lerp(CORPO, 0.4))
-	end
-	-- espinhos de gelo nas costas (diminuindo)
-	for i = 0, 5 do
-		local e = bloco("Espinho", Vector3.new(0.5, 1.7 - i * 0.18, 1.7 - i * 0.15), C(0, 5.55 - i * 0.25, -4 + i * 1.9), ESPINHO, "WedgePart", Enum.Material.Glass)
-		e.Transparency = 0.15
-	end
-	-- rabo enrolado do lado, terminando em cristal
-	local rabo = {{0, 2.4, 5.6, 3.2}, {1.3, 2, 7.6, 2.8}, {3.1, 1.6, 8.8, 2.4}, {5, 1.3, 8.8, 2.1}, {6.4, 1.1, 7.4, 1.8}, {7, 0.9, 5.4, 1.5}, {6.9, 0.75, 3.4, 1.2}}
-	for _, r in ipairs(rabo) do bola("Rabo", Vector3.new(r[4], r[4] * 0.85, r[4]), C(r[1], r[2], r[3]), CORPO) end
-	local ponta = bloco("RaboCristal", Vector3.new(1.2, 1.2, 1.8), C(6.8, 0.9, 2) * R(0, math.rad(45), math.rad(45)), rgb(170, 240, 255), nil, Enum.Material.Neon)
-	ponta.Transparency = 0.2
-	local luz = Instance.new("PointLight"); luz.Color = rgb(160, 220, 255); luz.Range = 16; luz.Brightness = 1.2; luz.Parent = cab
-	-- "Zzz" (o cliente faz subir e sumir)
-	local bb = Instance.new("BillboardGui"); bb.Name = "Zzz"; bb.Size = UDim2.fromScale(4, 2.5); bb.StudsOffset = Vector3.new(1.5, 4.5, 0); bb.Adornee = cab; bb.Parent = cab
-	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "Zzz"; tl.TextScaled = true
-	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(255, 255, 255); tl.TextStrokeTransparency = 0; tl.Parent = bb
-	-- ninho de neve e cristais em volta
+-- ===== guardiao do ovo dourado: golem de gelo dormindo no bioma Neve (estilo das referencias do Sam) =====
+local function ninho(base)
+	local m = Instance.new("Model"); m.Name = "Ninho"; m.Parent = mapa
 	for i = 0, 15 do
 		local a = i / 16 * math.pi * 2
-		-- abertura na frente do focinho (por onde o ovo sai)
-		if math.sin(a) > -0.85 then
-		local pn = base * C(math.cos(a) * 10, 0.4, -4 + math.sin(a) * 13)
-		local n = Instance.new("Part"); n.Name = "NinhoNeve"; n.Anchored = true; n.Size = Vector3.new(4, 1.6 + (i % 3) * 0.4, 4); n.CFrame = pn
-		n.Color = rgb(245, 250, 255); n.Material = Enum.Material.Snow
-		local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = n; n.Parent = m
+		if math.sin(a) > -0.85 then -- abertura na frente (por onde o ovo sai)
+			local n = Instance.new("Part"); n.Name = "NinhoNeve"; n.Anchored = true; n.Size = Vector3.new(4, 1.6 + (i % 3) * 0.4, 4)
+			n.CFrame = base * CFrame.new(math.cos(a) * 10, 0.4, -4 + math.sin(a) * 13)
+			n.Color = rgb(236, 242, 250); n.Material = Enum.Material.Snow
+			local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = n; n.Parent = m
 		end
 	end
 	for i, c in ipairs({{-10, 4, 30}, {11, -8, -25}, {-8, -15, 15}, {9, 8, -40}}) do
 		local cr = Instance.new("Part"); cr.Name = "Cristal"; cr.Anchored = true; cr.Size = Vector3.new(1.4, 5 + i, 1.4)
-		cr.CFrame = base * C(c[1], 2.2 + i * 0.4, c[2]) * R(0, math.rad(i * 37), math.rad(c[3])); cr.Material = Enum.Material.Neon
-		cr.Color = rgb(150, 225, 255); cr.Transparency = 0.25; cr.Parent = m
+		cr.CFrame = base * CFrame.new(c[1], 2.2 + i * 0.4, c[2]) * CFrame.Angles(0, math.rad(i * 37), math.rad(c[3])); cr.Material = Enum.Material.Neon
+		cr.Color = rgb(150, 225, 255); cr.Transparency = 0.3; cr.Parent = m
 	end
-	return m
 end
--- dragao deitado olhando pro meio do corredor (cabeca pra +X), no bioma Neve (z -480..-600)
+-- olhando pro meio do corredor (frente pra +X), no bioma Neve (z -480..-600)
 local NINHO = Vector3.new(-14, 0, -556)
-local dragaoM = dragao(CFrame.new(NINHO) * CFrame.Angles(0, math.rad(-90), 0))
--- o ninho e os cristais ficam; o resto do dragao o cliente move quando ele acorda
-for _, p in ipairs(dragaoM:GetChildren()) do if p.Name == "NinhoNeve" or p.Name == "Cristal" then p:SetAttribute("Fixo", true) end end
--- ovo dourado bem na frente do focinho (menor, pra caber na mao)
+local baseNinho = CFrame.new(NINHO) * CFrame.Angles(0, math.rad(-90), 0)
+ninho(baseNinho)
+local guardiao = criatura("golem", baseNinho, CRIATURAS.Neve[2], mapa, 1.15, "Guardiao")
+guardiao:SetAttribute("Pula", 2.4) -- golem anda aos pulos
+-- ovo dourado na frente do guardiao (menor, pra caber na mao)
 local ovoDouradoM = ovo(Vector3.new(0, 0, -556), rgb(255, 200, 40), "divino", mapa, 0.75)
 ovoDouradoM.Name = "OvoDourado"
 mapa:SetAttribute("Ninho", NINHO)

@@ -11,3 +11,12 @@
 - No meio do caminho, outros jogadores podem roubar dele.
 - Do plot, só se pega pagando Robux (ninguém rouba de plot na cena).
 - Os ovos chocam e viram filhotes que geram dinheiro até ficarem adultos.
+
+## Estilo das criaturas (referências do Sam, 21/12)
+- Blocos low-poly com quadradinhos (studs) em relevo, olhos que brilham (Neon).
+- Galinha branca de blocos (crista vermelha, bico laranja, olhos pretos quadrados), touro preto com chifres de fogo e argola dourada, golem cubo de pedra com rachaduras que brilham e cristais no topo, homem-crocodilo em pé (barriga bege, olho vermelho, garras roxas).
+- Ovo secreto: roxo escuro, grande, com espinhos pretos, olhos roxos brilhando e rachaduras.
+
+## Expressões
+- Cabeça clássica: rosto desenhado por cima (feliz, susto, raiva, medo, triste, malandro, gritando, dormindo).
+- Cabeça especial (dinâmica, furry, máscara): emoção pelo corpo e símbolos em cima da cabeça (veia de irritado, gota, "!", "?", corações, nuvem). Atributo SemRosto força os símbolos.

@@ -497,15 +497,106 @@ local function desenha(raiz, d)
 	elseif d.boca == "canto" then arco(raiz, 0.56, 0.7, 0.3, 0.13, true, -12)
 	elseif d.boca == "reta" then barra(raiz, 0.5, 0.74, 0.2, 0.035, 0) end
 end
+-- ================= simbolos estilo anime em cima da cabeca (BillboardGui, sem imagem) =================
+-- veia (irritado), gota (decepcao/vergonha), "!" (susto), "?" (confuso), coracoes, nuvem (triste)
+local function sDisco(pai, cx, cy, w, h, cor, rot)
+	local f = disco(pai, cx, cy, w, h, cor); f.Rotation = rot or 0; return f
+end
+local SIMBOLOS = {}
+SIMBOLOS["!"] = function(raiz)
+	local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = "!"; t.TextScaled = true
+	t.Font = Enum.Font.FredokaOne; t.TextColor3 = Color3.fromRGB(255, 70, 70); t.TextStrokeTransparency = 0; t.Parent = raiz
+end
+SIMBOLOS["?"] = function(raiz)
+	local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = "?"; t.TextScaled = true
+	t.Font = Enum.Font.FredokaOne; t.TextColor3 = Color3.fromRGB(255, 230, 80); t.TextStrokeTransparency = 0; t.Parent = raiz
+end
+SIMBOLOS.veia = function(raiz) -- a "cruz" vermelha de irritado: 4 arcos virados pra fora
+	local VERM = Color3.fromRGB(235, 40, 50)
+	for i, q in ipairs({{0.32, 0.32, 135}, {0.68, 0.32, 225}, {0.68, 0.68, 315}, {0.32, 0.68, 45}}) do
+		local caixa = Instance.new("Frame"); caixa.AnchorPoint = Vector2.new(0.5, 0.5); caixa.Position = UDim2.fromScale(q[1], q[2])
+		caixa.Size = UDim2.fromScale(0.4, 0.2); caixa.Rotation = q[3]; caixa.BackgroundTransparency = 1; caixa.ClipsDescendants = true; caixa.Parent = raiz
+		local c = Instance.new("Frame"); c.Size = UDim2.fromScale(1, 2); c.Position = UDim2.fromScale(0, -1); c.BackgroundTransparency = 1; c.Parent = caixa
+		local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.5, 0); uc.Parent = c
+		local st = Instance.new("UIStroke"); st.Thickness = 7; st.Color = VERM; st.Parent = c
+	end
+end
+SIMBOLOS.gota = function(raiz) -- gota azul de decepcao (canto da cabeca)
+	local AZUL = Color3.fromRGB(120, 200, 255)
+	sDisco(raiz, 0.7, 0.62, 0.34, 0.34, AZUL)
+	sDisco(raiz, 0.7, 0.46, 0.24, 0.24, AZUL, 45).Rotation = 45
+	local q = Instance.new("Frame"); q.AnchorPoint = Vector2.new(0.5, 0.5); q.Position = UDim2.fromScale(0.7, 0.47); q.Size = UDim2.fromScale(0.24, 0.24)
+	q.Rotation = 45; q.BackgroundColor3 = AZUL; q.BorderSizePixel = 0; q.Parent = raiz
+	sDisco(raiz, 0.64, 0.6, 0.08, 0.12, Color3.fromRGB(255, 255, 255))
+end
+SIMBOLOS.coracao = function(raiz) -- coracoezinhos
+	local ROSA = Color3.fromRGB(255, 90, 140)
+	for _, c in ipairs({{0.35, 0.55, 1}, {0.68, 0.35, 0.7}}) do
+		local x, y, e = c[1], c[2], c[3]
+		sDisco(raiz, x - 0.07 * e, y - 0.05 * e, 0.18 * e, 0.18 * e, ROSA)
+		sDisco(raiz, x + 0.07 * e, y - 0.05 * e, 0.18 * e, 0.18 * e, ROSA)
+		local q = Instance.new("Frame"); q.AnchorPoint = Vector2.new(0.5, 0.5); q.Position = UDim2.fromScale(x, y + 0.04 * e); q.Size = UDim2.fromScale(0.18 * e, 0.18 * e)
+		q.Rotation = 45; q.BackgroundColor3 = ROSA; q.BorderSizePixel = 0; q.Parent = raiz
+	end
+end
+SIMBOLOS.nuvem = function(raiz) -- nuvem preta de tristeza com chuvinha
+	local CINZA = Color3.fromRGB(60, 60, 70)
+	sDisco(raiz, 0.35, 0.42, 0.34, 0.3, CINZA); sDisco(raiz, 0.58, 0.36, 0.38, 0.36, CINZA); sDisco(raiz, 0.72, 0.46, 0.28, 0.26, CINZA)
+	local base = Instance.new("Frame"); base.AnchorPoint = Vector2.new(0.5, 0.5); base.Position = UDim2.fromScale(0.53, 0.5); base.Size = UDim2.fromScale(0.5, 0.16)
+	base.BackgroundColor3 = CINZA; base.BorderSizePixel = 0; base.Parent = raiz
+	for i = 0, 2 do barra(raiz, 0.4 + i * 0.14, 0.72, 0.03, 0.16, 15).BackgroundColor3 = Color3.fromRGB(120, 190, 255) end
+end
+-- qual simbolo combina com cada expressao (usado em quem tem cabeca especial e nao mostra o rosto)
+local SIMBOLO_DA_EXPRESSAO = {raiva = "veia", susto = "!", medo = "gota", triste = "nuvem", feliz = "coracao", gritando = "!", malandro = nil, dormindo = nil}
+
+-- mostra um simbolo em cima da cabeca por "dur" segundos (nil = ate trocar)
+function Anim:simbolo(nome, dur)
+	local cab = self.cab
+	if not cab then return end
+	if self.guiSimbolo then self.guiSimbolo:Destroy(); self.guiSimbolo = nil end
+	local f = nome and SIMBOLOS[nome]
+	if not f then return end
+	local bb = Instance.new("BillboardGui"); bb.Name = "Simbolo"; bb.Size = UDim2.fromScale(2.2, 2.2); bb.StudsOffset = Vector3.new(1.1, 2.2, 0)
+	bb.Adornee = cab; bb.LightInfluence = 0; bb.Parent = cab
+	local raiz = Instance.new("Frame"); raiz.Size = UDim2.fromScale(1, 1); raiz.BackgroundTransparency = 1; raiz.Parent = bb
+	f(raiz)
+	self.guiSimbolo = bb
+	-- aparece com um "pop" e balanca de leve
+	local t0 = os.clock()
+	task.spawn(function()
+		while bb.Parent do
+			local t = os.clock() - t0
+			local e = math.min(1, t / 0.18)
+			local pop = e < 1 and (0.4 + 0.8 * e) or (1 + 0.06 * math.sin(t * 9))
+			bb.Size = UDim2.fromScale(2.2 * pop, 2.2 * pop)
+			bb.StudsOffset = Vector3.new(1.1, 2.2 + 0.1 * math.sin(t * 5), 0)
+			if dur and t > dur then bb:Destroy(); break end
+			RunS.RenderStepped:Wait()
+		end
+	end)
+end
+
+-- cabeca que nao mostra rosto do Roblox (dinamica, furry, mascara): o atributo SemRosto no modelo tambem forca
+function Anim:semRosto()
+	if self.model:GetAttribute("SemRosto") then return true end
+	local cab = self.cab
+	if not cab then return true end
+	if cab:FindFirstChildOfClass("FaceControls") then return true end
+	local face = cab:FindFirstChild("face")
+	return not (face and face:IsA("Decal"))
+end
+
 function Anim:expressao(nome)
 	nome = nome or "normal"
 	self.expr = nome
 	local cab = self.cab
 	if not cab then return end
-	local fc = cab:FindFirstChildOfClass("FaceControls")
-	if fc then
-		self.fc = fc
-		self.fcAlvo = FC[nome] or {}
+	if self:semRosto() then
+		-- sem rosto pra desenhar: tenta os musculos (cabeca dinamica) e mostra o simbolo
+		local fc = cab:FindFirstChildOfClass("FaceControls")
+		if fc then self.fc = fc; self.fcAlvo = FC[nome] or {} end
+		local sim = SIMBOLO_DA_EXPRESSAO[nome]
+		if sim then self:simbolo(sim, 2.5) elseif nome == "normal" then self:simbolo(nil) end
 		return
 	end
 	-- cabeca classica
