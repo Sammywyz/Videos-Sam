@@ -26,6 +26,18 @@
       "classe": "LocalScript",
       "onde": "StarterPlayer.StarterPlayerScripts",
       "nome": "Diretor"
+    },
+    {
+      "arquivo": "src/Personagens.module.lua",
+      "classe": "ModuleScript",
+      "onde": "ServerStorage",
+      "nome": "Personagens"
+    },
+    {
+      "arquivo": "plugin/CarregadorGitHub.lua",
+      "classe": "Script",
+      "onde": "ServerStorage.KitGitHub",
+      "nome": "CarregadorGitHub"
     }
   ],
   "ajustes": [
@@ -69,5 +81,6 @@
       "prop": "EnvironmentSpecularScale",
       "valor": 1
     }
-  ]
+  ],
+  "versaoPlugin": 2
 }

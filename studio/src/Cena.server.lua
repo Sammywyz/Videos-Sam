@@ -315,7 +315,7 @@ local ovoDouradoM = ovo(Vector3.new(0, 0, -556), rgb(255, 200, 40), "divino", ma
 ovoDouradoM.Name = "OvoDourado"
 mapa:SetAttribute("Ninho", NINHO)
 -- ovos que os figurantes carregam correndo (o cliente poe na mao deles)
-for _, n in ipairs({"Jogador_12", "Cosplay_Frisk"}) do
+for _, n in ipairs({"Ryan_Flash", "Cosplay_Frisk"}) do
 	local om = ovo(Vector3.new(0, -20, 0), coresOvo[#n % #coresOvo + 1], "basico", mapa, 0.65); om.Name = "OvoDe_" .. n
 end
 
@@ -529,55 +529,49 @@ local function criaAtor(d, nome, x, z, giro, attrs)
 	criados = criados + 1
 	return m
 end
-local function doUsuario(id)
+-- visual congelado (ServerStorage > KitGitHub > Visuais, salvo pelo plugin). Se nao tiver, puxa o avatar de hoje.
+local SS = game:GetService("ServerStorage")
+local naoCongelados = {}
+local function visualDe(nome, id)
+	local kg = SS:FindFirstChild("KitGitHub")
+	local vis = kg and kg:FindFirstChild("Visuais")
+	local salvo = vis and vis:FindFirstChild(nome)
+	if salvo and salvo:IsA("HumanoidDescription") then return salvo:Clone() end
+	table.insert(naoCongelados, nome)
 	local ok, d = pcall(function() return Players:GetHumanoidDescriptionFromUserId(id) end)
 	if ok then return d end
-	warn("Nao achei o avatar do usuario " .. id .. ": " .. tostring(d))
+	warn("Nao achei o avatar de " .. nome .. " (" .. id .. "): " .. tostring(d))
 	return nil
 end
 local V = Vector3.new
 local tarefas = 0
 local function emParalelo(f) tarefas = tarefas + 1; task.spawn(function() local ok, e = pcall(f); if not ok then warn("[CENA] " .. tostring(e)) end; tarefas = tarefas - 1 end) end
 
--- principais
-emParalelo(function()
-	local d = doUsuario(SAM_ID)
-	if d then criaAtor(d, "Sam", 14, -500, 0, {Papel = "principal"}) end
-end)
+-- personagens de avatar real (lista em ServerStorage > Personagens)
+local okP, PERSONAGENS = pcall(function() return require(SS:WaitForChild("Personagens", 5)) end)
+if not okP or type(PERSONAGENS) ~= "table" then
+	warn("[CENA] lista de personagens nao carregou: " .. tostring(PERSONAGENS))
+	PERSONAGENS = {{nome = "Sam", userId = SAM_ID, papel = "principal"}}
+end
+for _, p in ipairs(PERSONAGENS) do
+	emParalelo(function()
+		local d = visualDe(p.nome, p.userId)
+		if not d then return end
+		if p.nome == "Sam" then
+			criaAtor(d, "Sam", 14, -500, 0, {Papel = "principal"})
+		else
+			local a = {Papel = p.papel or "figurante", Comportamento = p.comp or "parado"}
+			for k, val in pairs(p.extra or {}) do a[k] = val end
+			criaAtor(d, p.nome, p.x or 0, p.z or 0, p.giro or 0, a)
+		end
+	end)
+end
 emParalelo(function()
 	local d = Instance.new("HumanoidDescription")
 	d.HairAccessory = "2956239660"; d.Shirt = 144076436; d.Pants = 398634487
 	pele(d, Color3.fromRGB(234, 184, 146))
 	criaAtor(d, "Mae", 24, -720, 180, {Papel = "principal"})
 end)
-
--- jogadores reais (ids que o Sam mandou) como figurantes
-local JOGADORES = {1853451658, 5149568745, 829316947, 5137961187, 8418129931, 7508937557, 7001323522, 198877301, 4298544725, 4206090223, 4780643133, 2053307330}
-local LUGARES = { -- x, z, giro, comportamento, extras
-	{-40, 62, 180, "parado"},
-	{2, 60, 0, "conversa", {Par = "Jogador_3"}},
-	{6, 63, 0, "conversa", {Par = "Jogador_2"}},
-	{40, 58, 0, "anda", {AndaA = V(40, 0, 58), AndaB = V(40, 0, 74)}},
-	{-34, 38, 0, "esteira", {Esteira = 1}},
-	{82, 26, 0, "conversa", {Par = "Jogador_7"}},
-	{78, 20, 0, "conversa", {Par = "Jogador_6"}},
-	{14, 20, 0, "anda", {AndaA = V(14, 0, 20), AndaB = V(56, 0, 18)}},
-	{-14, 30, 0, "conversa", {Par = "Jogador_10"}},
-	{-10, 26, 0, "conversa", {Par = "Jogador_9"}},
-	{-57, 12.5, 0, "parado"}, -- comprando na barraca
-	{22, -930, 0, "carrega", {Rota = "fundo"}}, -- rouba ovo la no fundo e leva pro plot correndo turbo
-}
-for i, id in ipairs(JOGADORES) do
-	emParalelo(function()
-		local d = doUsuario(id)
-		local l = LUGARES[i]
-		if d and l then
-			local a = {Papel = "figurante", Comportamento = l[4]}
-			for k, val in pairs(l[5] or {}) do a[k] = val end
-			criaAtor(d, "Jogador_" .. i, l[1], l[2], l[3], a)
-		end
-	end)
-end
 
 -- cosplays (itens reais do catalogo), so de fundo
 local COSPLAYS = {
@@ -593,7 +587,7 @@ local CLASSICOS = {
 	{nome = "Emo_Dark", cabelo = "7259123616", camisa = 607785314, calca = 398633812, pele = Color3.fromRGB(245, 230, 215), x = 24, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 3}},
 	{nome = "Bia_Kawaii", cabelo = "6413290259", camisa = 398634295, calca = 144076512, pele = Color3.fromRGB(245, 230, 215), x = 34, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 4}},
 	{nome = "Gu_Gamer", cabelo = "6823338112", camisa = 382537702, calca = 398634487, pele = Color3.fromRGB(245, 205, 60), x = -30, z = -182, giro = 0, comp = "persegue", extra = {Alvo = "Cosplay_Frisk"}},
-	{nome = "Duda_Tranca", cabelo = "4684968628", camisa = 855778084, calca = 144076760, pele = Color3.fromRGB(175, 120, 80), x = 22, z = -945, giro = 0, comp = "persegue", extra = {Alvo = "Jogador_12"}},
+	{nome = "Duda_Tranca", cabelo = "4684968628", camisa = 855778084, calca = 144076760, pele = Color3.fromRGB(175, 120, 80), x = 22, z = -945, giro = 0, comp = "persegue", extra = {Alvo = "Ryan_Flash"}},
 }
 local function veste(f, papel)
 	emParalelo(function()
@@ -616,3 +610,6 @@ RS:SetAttribute("Pronto", true)
 print("[CENA] Sam e Mae prontos em " .. string.format("%.1f", os.clock() - t0) .. " s, modo " .. MODO)
 while tarefas > 0 and os.clock() - t0 < 30 do task.wait(0.2) end
 print("[CENA] " .. criados .. " atores carregados no total")
+if #naoCongelados > 0 then
+	warn("[CENA] visual ainda NAO congelado (pode mudar se o jogador trocar de skin): " .. table.concat(naoCongelados, ", ") .. ". Aperte Atualizar kit e salve a place.")
+end

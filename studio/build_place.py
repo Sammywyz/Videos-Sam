@@ -52,7 +52,6 @@ partes.append(servico('ServerScriptService', [], por_lugar.pop('ServerScriptServ
 partes.append(servico('ReplicatedStorage', [], por_lugar.pop('ReplicatedStorage', [])))
 sps = por_lugar.pop('StarterPlayer.StarterPlayerScripts', [])
 partes.append(servico('StarterPlayer', [], [item('StarterPlayerScripts', [nome('StarterPlayerScripts')], sps)]))
-assert not por_lugar, 'lugar sem suporte no build: %s' % list(por_lugar)
 
 kitpasta = item('Folder', [nome('KitGitHub')], [
     sval('Repo', 'Sammywyz/Videos-Sam'),
@@ -63,7 +62,9 @@ kitpasta = item('Folder', [nome('KitGitHub')], [
     sval('LEIA', 'Instale o plugin uma vez: clique direito em CarregadorGitHub > Save as Local Plugin. Modo vazio = o do GitHub; ou escreva teste, cena ou tour.'),
     item('Script', [nome('CarregadorGitHub'), fonte(plugin_src)]),
 ])
-partes.append(servico('ServerStorage', [], [kitpasta]))
+por_lugar.pop('ServerStorage.KitGitHub', None)  # o plugin ja vai dentro da pasta KitGitHub
+partes.append(servico('ServerStorage', [], [kitpasta] + por_lugar.pop('ServerStorage', [])))
+assert not por_lugar, 'lugar sem suporte no build: %s' % list(por_lugar)
 
 CAB = '<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">'
 place = CAB + '\n' + '\n'.join(partes) + '\n</roblox>'

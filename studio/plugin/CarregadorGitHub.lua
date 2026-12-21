@@ -11,7 +11,7 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 -- So no modo de edicao (no Play o plugin tambem carrega, mas nao deve fazer nada la)
 if not RunService:IsEdit() then return end
 
-local VERSAO_PLUGIN = "1"
+local VERSAO_PLUGIN = 2
 local REPO_PADRAO = "Sammywyz/Videos-Sam"
 local PASTA_PADRAO = "studio"
 -- Branches tentadas em ordem; a primeira que tiver <pasta>/kit.json vale.
@@ -199,6 +199,40 @@ local function acharKit(cfg, rapido)
 	return nil, ultimoErro
 end
 
+-- congela o visual dos personagens (lista em ServerStorage > Personagens): cada um e salvo UMA vez como
+-- HumanoidDescription em ServerStorage > KitGitHub > Visuais. Se o jogador trocar de skin, o personagem nao muda.
+local function congelarPersonagens(cfg)
+	local mod = ServerStorage:FindFirstChild("Personagens")
+	if not (mod and mod:IsA("ModuleScript")) then return end
+	local copia = mod:Clone() -- copia nova pra nao pegar a lista velha do cache do require
+	copia.Parent = cfg
+	local ok, lista = pcall(require, copia)
+	copia:Destroy()
+	if not ok or type(lista) ~= "table" then aviso("Nao consegui ler a lista de personagens: " .. tostring(lista)); return end
+	local vis = cfg:FindFirstChild("Visuais")
+	if not vis then vis = Instance.new("Folder"); vis.Name = "Visuais"; vis.Parent = cfg end
+	local Players = game:GetService("Players")
+	local novos, falhas = {}, {}
+	for _, p in ipairs(lista) do
+		if type(p) == "table" and p.nome and p.userId and not vis:FindFirstChild(p.nome) then
+			local okD, d = pcall(function() return Players:GetHumanoidDescriptionFromUserId(p.userId) end)
+			if okD and d then
+				d.Name = p.nome
+				d:SetAttribute("UserId", p.userId)
+				d:SetAttribute("CongeladoEm", os.date("%d/%m/%Y %H:%M"))
+				d.Parent = vis
+				table.insert(novos, p.nome)
+			else
+				table.insert(falhas, p.nome .. " (" .. tostring(p.userId) .. ")")
+			end
+		end
+	end
+	if #novos > 0 then
+		log("Visual congelado de " .. #novos .. " personagens: " .. table.concat(novos, ", ") .. ". Salve a place (Ctrl+S) pra guardar.")
+	end
+	if #falhas > 0 then aviso("Nao achei o avatar de: " .. table.concat(falhas, ", ")) end
+end
+
 local function aplicar(forcar, rapido)
 	if ocupado then return end
 	local cfg = pastaKit()
@@ -211,6 +245,9 @@ local function aplicar(forcar, rapido)
 			if string.find(tostring(e), "Http", 1, true) or string.find(tostring(e), "http", 1, true) then erroHttp(e) else aviso(e) end
 			escreveValor(cfg, "Status", "erro: " .. tostring(e))
 			return
+		end
+		if tonumber(kit.versaoPlugin) and tonumber(kit.versaoPlugin) > VERSAO_PLUGIN then
+			aviso("Tem plugin novo! Clique direito em ServerStorage > KitGitHub > CarregadorGitHub > Save as Local Plugin (substituir).")
 		end
 		local modo = valor(cfg, "Modo", kit.modo or "cena")
 		local marca = sha .. "|" .. modo
@@ -256,6 +293,7 @@ local function aplicar(forcar, rapido)
 
 		if gravando then pcall(function() ChangeHistoryService:FinishRecording(gravando, Enum.FinishRecordingOperation.Commit) end) end
 
+		congelarPersonagens(cfg)
 		escreveValor(cfg, "Aplicado", marca)
 		escreveValor(cfg, "Status", "ok: " .. string.sub(sha, 1, 7) .. " (" .. branch .. "), modo " .. modo .. ", " .. os.date("%d/%m %H:%M"))
 		log("Atualizado para " .. string.sub(sha, 1, 7) .. " da branch " .. branch .. ", modo " .. modo .. ". Pode dar Play.")
@@ -296,9 +334,12 @@ task.spawn(function()
 	task.wait(2)
 	local cfg = pastaKit()
 	if cfg then
-		log("Kit encontrado nesta place (plugin v" .. VERSAO_PLUGIN .. "). Checando o GitHub...")
+		log("Kit encontrado nesta place (plugin v" .. tostring(VERSAO_PLUGIN) .. "). Checando o GitHub...")
 		ligarModo(cfg)
 		aplicar(false)
+		-- congela quem ainda nao foi congelado (ex.: plugin acabou de ser atualizado)
+		local okC, errC = pcall(congelarPersonagens, cfg)
+		if not okC then aviso("Erro ao congelar personagens: " .. tostring(errC)) end
 	end
 	local volta = 0
 	while ativo do
