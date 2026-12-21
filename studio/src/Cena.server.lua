@@ -319,11 +319,150 @@ for _, n in ipairs({"Jogador_12", "Cosplay_Frisk"}) do
 	local om = ovo(Vector3.new(0, -20, 0), coresOvo[#n % #coresOvo + 1], "basico", mapa, 0.65); om.Name = "OvoDe_" .. n
 end
 
--- corredor parece maior: neblina azulada no fundo
+-- ===== ILUMINACAO E AMBIENTE =====
+-- (o cliente muda a cor e a neblina conforme o bioma onde a camera esta: veja o Diretor)
 local Lighting = game:GetService("Lighting")
+local function efeito(classe, nome)
+	local e = Lighting:FindFirstChild(nome) or Instance.new(classe)
+	e.Name = nome; e.Parent = Lighting; return e
+end
+Lighting.ClockTime = 14.5; Lighting.GeographicLatitude = 35
+Lighting.Brightness = 2.6; Lighting.ExposureCompensation = 0.1
+Lighting.Ambient = rgb(70, 70, 80); Lighting.OutdoorAmbient = rgb(140, 140, 150)
+Lighting.ShadowSoftness = 0.25
+pcall(function() Lighting.EnvironmentDiffuseScale = 1; Lighting.EnvironmentSpecularScale = 1 end)
 local atm = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
-atm.Density = 0.32; atm.Offset = 0.15; atm.Color = rgb(200, 220, 255); atm.Decay = rgb(120, 140, 180); atm.Glare = 0.2; atm.Haze = 1.6
+atm.Density = 0.32; atm.Offset = 0.15; atm.Color = rgb(200, 220, 255); atm.Decay = rgb(120, 140, 180); atm.Glare = 0.25; atm.Haze = 1.6
 atm.Parent = Lighting
+local bloom = efeito("BloomEffect", "Bloom"); bloom.Intensity = 0.7; bloom.Size = 28; bloom.Threshold = 1.4
+local cc = efeito("ColorCorrectionEffect", "CorBioma"); cc.Saturation = 0.18; cc.Contrast = 0.1; cc.Brightness = 0.02; cc.TintColor = rgb(255, 250, 240)
+local raios = efeito("SunRaysEffect", "RaiosDeSol"); raios.Intensity = 0.07; raios.Spread = 0.75
+-- nuvens de verdade do Roblox (sem asset)
+pcall(function()
+	local nuv = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	nuv.Cover = 0.55; nuv.Density = 0.7; nuv.Color = rgb(255, 255, 255); nuv.Parent = workspace.Terrain
+end)
+
+-- particulas leves por bioma (texturas que ja vem com o Roblox, sem asset)
+local TX_BRILHO = "rbxasset://textures/particles/sparkles_main.dds"
+local TX_FUMACA = "rbxasset://textures/particles/smoke_main.dds"
+local TX_FOGO = "rbxasset://textures/particles/fire_main.dds"
+local function emissor(nome, centro, tam, cfg, pai)
+	local p = Instance.new("Part"); p.Name = "Emissor_" .. nome; p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+	p.Transparency = 1; p.Size = tam; p.CFrame = CFrame.new(centro); p.Parent = pai
+	local e = Instance.new("ParticleEmitter"); e.Name = nome
+	e.Texture = cfg.tx; e.Rate = cfg.rate; e.Lifetime = NumberRange.new(cfg.vida[1], cfg.vida[2])
+	e.Speed = NumberRange.new(cfg.vel[1], cfg.vel[2]); e.SpreadAngle = Vector2.new(cfg.abre or 20, cfg.abre or 20)
+	e.Acceleration = cfg.acel or Vector3.new(0, 0, 0); e.Drag = cfg.drag or 0
+	e.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, cfg.tam[1]), NumberSequenceKeypoint.new(1, cfg.tam[2])})
+	e.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, cfg.alfa or 0.2), NumberSequenceKeypoint.new(0.8, cfg.alfa or 0.2), NumberSequenceKeypoint.new(1, 1)})
+	e.Color = ColorSequence.new(cfg.cor)
+	e.LightEmission = cfg.luz or 0; e.Rotation = NumberRange.new(0, 360); e.RotSpeed = NumberRange.new(-40, 40)
+	e.EmissionDirection = cfg.dir or Enum.NormalId.Bottom
+	pcall(function() e.Shape = Enum.ParticleEmitterShape.Box; e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	e.Parent = p
+	return e
+end
+local PARTICULAS = {
+	Floresta = {tx = TX_BRILHO, rate = 25, vida = {6, 9}, vel = {1, 2}, tam = {0.35, 0.25}, cor = rgb(200, 255, 140), luz = 0.6, acel = Vector3.new(0, -0.3, 0), dir = Enum.NormalId.Top}, -- polen e vaga-lumes
+	Praia = {tx = TX_BRILHO, rate = 12, vida = {4, 6}, vel = {2, 3}, tam = {0.3, 0.1}, cor = rgb(255, 255, 230), luz = 0.8, acel = Vector3.new(1.5, 0, 0), dir = Enum.NormalId.Top},
+	Deserto = {tx = TX_FUMACA, rate = 8, vida = {6, 9}, vel = {3, 5}, tam = {4, 8}, cor = rgb(235, 200, 140), alfa = 0.8, acel = Vector3.new(2, 0, 0), dir = Enum.NormalId.Right}, -- poeira
+	Savana = {tx = TX_FUMACA, rate = 6, vida = {6, 9}, vel = {2, 4}, tam = {4, 7}, cor = rgb(220, 200, 130), alfa = 0.85, acel = Vector3.new(1.5, 0, 0), dir = Enum.NormalId.Right},
+	Neve = {tx = TX_BRILHO, rate = 70, vida = {8, 11}, vel = {2.5, 4}, tam = {0.45, 0.35}, cor = rgb(255, 255, 255), luz = 0.3, acel = Vector3.new(0.6, -0.4, 0)}, -- neve caindo
+	Pantano = {tx = TX_FUMACA, rate = 10, vida = {8, 12}, vel = {0.5, 1.5}, tam = {6, 12}, cor = rgb(150, 190, 120), alfa = 0.75, dir = Enum.NormalId.Top}, -- bruma
+	Vulcao = {tx = TX_FOGO, rate = 40, vida = {3, 5}, vel = {4, 8}, tam = {0.5, 0.1}, cor = rgb(255, 140, 40), luz = 1, acel = Vector3.new(0, 2, 0), dir = Enum.NormalId.Top}, -- brasas subindo
+	Cristal = {tx = TX_BRILHO, rate = 30, vida = {3, 5}, vel = {0.5, 1}, tam = {0.5, 0}, cor = rgb(150, 240, 255), luz = 1, dir = Enum.NormalId.Top},
+	Cosmico = {tx = TX_BRILHO, rate = 45, vida = {3, 6}, vel = {0, 0.4}, tam = {0.6, 0}, cor = rgb(230, 200, 255), luz = 1, dir = Enum.NormalId.Top}, -- estrelas piscando
+}
+-- enfeites por bioma, encostados nas paredes (fora da faixa de corrida e do meio da cena)
+local function decor(f, nome, z0, z1, cor)
+	local function ladoX(i) local lado = (i % 2 == 0) and -1 or 1; return lado * math.random(CORR - 7, CORR - 3) end
+	local function zR() return math.random(z0 + 8, z1 - 8) end
+	local function luzP(pp, c, alc, br) local l = Instance.new("PointLight"); l.Color = c; l.Range = alc; l.Brightness = br; l.Shadows = false; l.Parent = pp end
+	for i = 1, 6 do
+		local x, z = ladoX(i), zR()
+		if nome == "Floresta" or nome == "Savana" then
+			local h = nome == "Savana" and 9 or 12
+			part("Tronco", Vector3.new(2, h, 2), CFrame.new(x, h / 2, z), rgb(110, 70, 40), Enum.Material.Wood, nil, f)
+			if nome == "Savana" then
+				part("Copa", Vector3.new(12, 2, 10), CFrame.new(x, h + 1, z), rgb(110, 150, 50), Enum.Material.Grass, nil, f)
+			else
+				part("Copa", Vector3.new(8, 6, 8), CFrame.new(x, h + 2, z), rgb(50, 150, 50), Enum.Material.Grass, nil, f)
+				part("Copa", Vector3.new(5, 4, 5), CFrame.new(x, h + 6, z), rgb(70, 175, 60), Enum.Material.Grass, nil, f)
+			end
+		elseif nome == "Deserto" then
+			part("Cacto", Vector3.new(1.6, 7, 1.6), CFrame.new(x, 3.5, z), rgb(70, 150, 60), nil, nil, f)
+			part("Braco", Vector3.new(3, 1.2, 1.2), CFrame.new(x + 1.4, 4, z), rgb(70, 150, 60), nil, nil, f)
+			part("Braco", Vector3.new(1.2, 2.5, 1.2), CFrame.new(x + 2.4, 5.4, z), rgb(70, 150, 60), nil, nil, f)
+		elseif nome == "Praia" then
+			part("Coqueiro", Vector3.new(1.4, 10, 1.4), CFrame.new(x, 5, z) * CFrame.Angles(0, 0, math.rad(8)), rgb(150, 110, 60), Enum.Material.Wood, nil, f)
+			for a = 0, 3 do part("Folha", Vector3.new(7, 0.4, 1.6), CFrame.new(x + 0.7, 10.2, z) * CFrame.Angles(0, a * math.pi / 2, math.rad(-18)) * CFrame.new(3, 0, 0), rgb(60, 170, 70), Enum.Material.Grass, nil, f) end
+		elseif nome == "Neve" then
+			if x > 0 or z > -540 or z < -575 then -- pinheiros longe do ninho
+				part("Tronco", Vector3.new(1.4, 4, 1.4), CFrame.new(x, 2, z), rgb(100, 70, 45), Enum.Material.Wood, nil, f)
+				for n = 0, 2 do part("Pinheiro", Vector3.new(7 - n * 2, 3, 7 - n * 2), CFrame.new(x, 5 + n * 2.6, z), rgb(60, 120, 90), nil, nil, f) end
+				part("NeveTopo", Vector3.new(2.6, 0.8, 2.6), CFrame.new(x, 11.4, z), rgb(250, 252, 255), Enum.Material.Snow, nil, f)
+			end
+		elseif nome == "Pantano" then
+			local poca = part("Poca", Vector3.new(9, 0.2, 7), CFrame.new(x * 0.8, 0.05, z), rgb(60, 90, 60), Enum.Material.Glass, nil, f); poca.Transparency = 0.2
+			local cog = part("Cogumelo", Vector3.new(2.4, 0.8, 2.4), CFrame.new(x, 2, z + 4), rgb(170, 90, 200), Enum.Material.Neon, nil, f)
+			part("Pe", Vector3.new(0.6, 1.8, 0.6), CFrame.new(x, 0.9, z + 4), rgb(230, 230, 210), nil, nil, f)
+			luzP(cog, rgb(190, 110, 255), 12, 1.5)
+		elseif nome == "Vulcao" then
+			local lava = part("Lava", Vector3.new(6, 0.3, 10), CFrame.new(x, 0.1, z), rgb(255, 110, 20), Enum.Material.Neon, nil, f)
+			luzP(lava, rgb(255, 120, 40), 20, 2.5)
+			part("Rocha", Vector3.new(4, 3, 4), CFrame.new(x - math.sign(x) * 4, 1.5, z + 4) * CFrame.Angles(0, math.rad(30), 0), rgb(40, 30, 28), Enum.Material.Basalt, nil, f)
+		elseif nome == "Cristal" then
+			local c = part("Cristal", Vector3.new(2, 9, 2), CFrame.new(x, 4, z) * CFrame.Angles(0, math.rad(20 * i), math.rad(12)), rgb(130, 230, 255), Enum.Material.Neon, nil, f)
+			c.Transparency = 0.2; luzP(c, rgb(130, 230, 255), 16, 1.8)
+		elseif nome == "Cosmico" then
+			local e = part("Estrela", Vector3.new(1.6, 1.6, 1.6), CFrame.new(x, math.random(8, 22), z) * CFrame.Angles(math.rad(45), math.rad(45), 0), rgb(255, 230, 255), Enum.Material.Neon, nil, f)
+			luzP(e, rgb(210, 150, 255), 18, 2)
+		end
+	end
+	local pc = PARTICULAS[nome]
+	if pc then
+		local alto = (nome == "Neve" or nome == "Floresta") and 26 or 6
+		emissor(nome, Vector3.new(0, alto, (z0 + z1) / 2), Vector3.new(CORR * 2, 2, z1 - z0), pc, f)
+	end
+end
+for bi, b in ipairs(biomas) do
+	local z1 = -(bi - 1) * SEG; local z0 = z1 - SEG
+	decor(corredor:FindFirstChild(b[1]), b[1], z0, z1, b[6])
+end
+
+-- ===== ESTEIRAS (onde os jogadores sobem a velocidade) =====
+-- 4 esteiras no retangulo, perto da entrada do corredor, viradas pro corredor. O cliente mexe a lona e o numero.
+local esteiras = Instance.new("Folder", mapa); esteiras.Name = "Esteiras"
+local ESTEIRAS_X = {-34, -24, 24, 34}
+for i, ex in ipairs(ESTEIRAS_X) do
+	local m = Instance.new("Model"); m.Name = "Esteira_" .. i; m.Parent = esteiras
+	local cz = 38
+	part("Base", Vector3.new(5.6, 0.6, 15), CFrame.new(ex, 0.3, cz), rgb(60, 60, 70), Enum.Material.Metal, nil, m)
+	local lona = part("Lona", Vector3.new(4.4, 0.2, 14), CFrame.new(ex, 0.7, cz), rgb(25, 25, 30), Enum.Material.Rubber, nil, m)
+	lona.TopSurface = Enum.SurfaceType.Smooth
+	for _, sx in ipairs({-2.6, 2.6}) do
+		part("Corrimao", Vector3.new(0.3, 0.3, 6), CFrame.new(ex + sx, 3.6, cz - 4), rgb(200, 200, 210), Enum.Material.Metal, nil, m)
+		part("Haste", Vector3.new(0.3, 3.2, 0.3), CFrame.new(ex + sx, 2, cz - 7), rgb(200, 200, 210), Enum.Material.Metal, nil, m)
+	end
+	-- painel na frente com a velocidade
+	local painel = part("Painel", Vector3.new(4, 2, 0.4), CFrame.new(ex, 4.2, cz - 7.3) * CFrame.Angles(math.rad(-20), 0, 0), rgb(40, 40, 50), Enum.Material.SmoothPlastic, nil, m)
+	local sg = Instance.new("SurfaceGui"); sg.Name = "Tela"; sg.Face = Enum.NormalId.Back; sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; sg.PixelsPerStud = 50; sg.Parent = painel
+	local tl = Instance.new("TextLabel"); tl.Name = "Vel"; tl.Size = UDim2.fromScale(1, 1); tl.BackgroundColor3 = rgb(10, 30, 20); tl.Text = "SPEED 16"
+	tl.TextScaled = true; tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(80, 255, 120); tl.Parent = sg
+	-- listras da lona (o cliente faz correr)
+	for k = 0, 6 do
+		local li = part("Listra", Vector3.new(4.2, 0.05, 0.35), CFrame.new(ex, 0.83, cz - 7 + k * 2), rgb(90, 90, 100), Enum.Material.SmoothPlastic, nil, m)
+		li.TopSurface = Enum.SurfaceType.Smooth
+	end
+	-- placa em cima: velocidade que sobe
+	local bb = Instance.new("BillboardGui"); bb.Name = "Mais"; bb.Size = UDim2.fromScale(5, 1.6); bb.StudsOffset = Vector3.new(0, 9, 0); bb.Adornee = lona; bb.AlwaysOnTop = false; bb.Parent = m
+	local t2 = Instance.new("TextLabel"); t2.Size = UDim2.fromScale(1, 1); t2.BackgroundTransparency = 1; t2.Text = ""; t2.TextScaled = true
+	t2.Font = Enum.Font.FredokaOne; t2.TextColor3 = rgb(255, 230, 60); t2.TextStrokeTransparency = 0; t2.Parent = bb
+	m:SetAttribute("Centro", Vector3.new(ex, 0, cz)); m:SetAttribute("AlturaLona", 0.8)
+end
+local placaEst = placa(Vector3.new(-29, 9, 47), 0, "ESTEIRAS: +SPEED", area); placaEst.Size = Vector3.new(14, 3, 0.5)
+local placaEst2 = placa(Vector3.new(29, 9, 47), 0, "ESTEIRAS: +SPEED", area); placaEst2.Size = Vector3.new(14, 3, 0.5)
 
 -- ===== atores =====
 local pastaAtores = Instance.new("Folder"); pastaAtores.Name = "Atores"; pastaAtores.Parent = workspace
@@ -419,10 +558,10 @@ local LUGARES = { -- x, z, giro, comportamento, extras
 	{2, 60, 0, "conversa", {Par = "Jogador_3"}},
 	{6, 63, 0, "conversa", {Par = "Jogador_2"}},
 	{40, 58, 0, "anda", {AndaA = V(40, 0, 58), AndaB = V(40, 0, 74)}},
-	{80, 64, 200, "parado"},
+	{-34, 38, 0, "esteira", {Esteira = 1}},
 	{82, 26, 0, "conversa", {Par = "Jogador_7"}},
 	{78, 20, 0, "conversa", {Par = "Jogador_6"}},
-	{20, 44, 0, "anda", {AndaA = V(20, 0, 44), AndaB = V(60, 0, 40)}},
+	{14, 20, 0, "anda", {AndaA = V(14, 0, 20), AndaB = V(56, 0, 18)}},
 	{-14, 30, 0, "conversa", {Par = "Jogador_10"}},
 	{-10, 26, 0, "conversa", {Par = "Jogador_9"}},
 	{-57, 12.5, 0, "parado"}, -- comprando na barraca
@@ -451,8 +590,8 @@ local COSPLAYS = {
 }
 -- figurantes classicos (roupas do catalogo)
 local CLASSICOS = {
-	{nome = "Emo_Dark", cabelo = "7259123616", camisa = 607785314, calca = 398633812, pele = Color3.fromRGB(245, 230, 215), x = -80, z = 64, giro = 160, comp = "parado"},
-	{nome = "Bia_Kawaii", cabelo = "6413290259", camisa = 398634295, calca = 144076512, pele = Color3.fromRGB(245, 230, 215), x = -60, z = 44, giro = 120, comp = "parado"},
+	{nome = "Emo_Dark", cabelo = "7259123616", camisa = 607785314, calca = 398633812, pele = Color3.fromRGB(245, 230, 215), x = 24, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 3}},
+	{nome = "Bia_Kawaii", cabelo = "6413290259", camisa = 398634295, calca = 144076512, pele = Color3.fromRGB(245, 230, 215), x = 34, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 4}},
 	{nome = "Gu_Gamer", cabelo = "6823338112", camisa = 382537702, calca = 398634487, pele = Color3.fromRGB(245, 205, 60), x = -30, z = -182, giro = 0, comp = "persegue", extra = {Alvo = "Cosplay_Frisk"}},
 	{nome = "Duda_Tranca", cabelo = "4684968628", camisa = 855778084, calca = 144076760, pele = Color3.fromRGB(175, 120, 80), x = 22, z = -945, giro = 0, comp = "persegue", extra = {Alvo = "Jogador_12"}},
 }

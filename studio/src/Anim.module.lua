@@ -410,6 +410,12 @@ end
 function Anim:pararAcao(nome)
 	for _, a in ipairs(self.acoes) do if a.nome == nome then a.parando = true end end
 end
+-- correr parado em cima de uma esteira (vel = velocidade da esteira, nil pra sair). alturaChao = altura da lona
+function Anim:naEsteira(vel, alturaChao)
+	self.esteiraVel = vel
+	if alturaChao then self.chao = alturaChao end
+	if vel then self.kAlvo = 1; self.agAlvo = 0 end
+end
 -- objeto (Model ancorado) preso na mao direita. offset em relacao a mao
 function Anim:segurar(obj, offset) self.segurando = obj and {obj = obj, off = offset or CFrame.new()} or nil end
 
@@ -469,19 +475,20 @@ function Anim:passo(dt)
 	-- ===== marcha =====
 	local su = 1 - math.exp(-5 * dt)
 	-- correr so vira corrida de verdade com velocidade (acelerando sai andando, freando volta a andar)
-	local kVel = math.clamp((self.vel - 4) / 9, 0, 1)
+	local vMarcha = self.esteiraVel or self.vel -- na esteira as pernas andam sem o corpo sair do lugar
+	local kVel = math.clamp((vMarcha - 4) / 9, 0, 1)
 	self.k = self.k + (math.min(self.kAlvo, kVel) - self.k) * (1 - math.exp(-7 * dt))
 	self.ag = self.ag + (self.agAlvo - self.ag) * su
 	local ciclo = tamanhoCiclo(self.perna, self.k, self.ag)
-	self.fase = (self.fase + self.vel * dt / ciclo) % 1
+	self.fase = (self.fase + vMarcha * dt / ciclo) % 1
 	local giroPasso = 0
 	if self.vel < 1 then giroPasso = math.clamp(math.abs(self.yawVel) / 4, 0, 0.45) end
 	if giroPasso > 0.02 then self.fase = (self.fase + math.abs(self.yawVel) * dt * 0.22) % 1 end
-	local wl = math.max(math.clamp(self.vel / 2.2, 0, 1), giroPasso)
+	local wl = math.max(math.clamp(vMarcha / 2.2, 0, 1), giroPasso)
 	self.wLoc = self.wLoc + (wl - self.wLoc) * (1 - math.exp(-10 * dt))
 	local ac = (self.vel - velAntes) / math.max(dt, 1e-3)
 	self.acel = self.acel + (ac - self.acel) * (1 - math.exp(-6 * dt))
-	if self.vel < 0.05 and not self.rota then self.kAlvo = self.kAlvo * (1 - dt); self.agAlvo = self.agAlvo * (1 - 3 * dt) end
+	if self.vel < 0.05 and not self.rota and not self.esteiraVel then self.kAlvo = self.kAlvo * (1 - dt); self.agAlvo = self.agAlvo * (1 - 3 * dt) end
 
 	-- ===== camadas =====
 	local pose = pose_parado(self.t, self.semente)

@@ -163,11 +163,65 @@ local function persegue(a)
 		while st.comOvo do task.wait(0.3) end
 	end
 end
+-- esteira: corre parado, a velocidade sobe (+1 SPEED) e a lona anda junto
+local velEsteira = {}
+local function naEsteira(a)
+	local m = a.model
+	local i = m:GetAttribute("Esteira")
+	local est = workspace:WaitForChild("Mapa"):WaitForChild("Esteiras"):WaitForChild("Esteira_" .. tostring(i), 10)
+	if not est then return end
+	local c = est:GetAttribute("Centro") or a.pos
+	a:colocar(V3(c.X, 0, c.Z - 1), 0) -- virado pro painel (pro corredor)
+	local tela = est:FindFirstChild("Painel") and est.Painel:FindFirstChild("Tela") and est.Painel.Tela:FindFirstChild("Vel")
+	local mais = est:FindFirstChild("Mais") and est.Mais:FindFirstChildOfClass("TextLabel")
+	local speed = 16 + math.random(0, 60)
+	local info = {vel = 0, pop = -10}; velEsteira[i] = info
+	while m.Parent do
+		local v = math.clamp(9 + (speed - 16) * 0.12, 9, 26)
+		info.vel = v
+		a:naEsteira(v, est:GetAttribute("AlturaLona") or 0.8)
+		if tela then tela.Text = "SPEED " .. speed end
+		if mais then mais.Text = "+1 SPEED" end
+		info.pop = os.clock()
+		task.wait(0.6 + math.random() * 0.4)
+		speed = speed + 1
+		if speed > 150 then speed = 16 end
+	end
+end
+-- lona das esteiras correndo e o "+1 SPEED" sumindo
+task.spawn(function()
+	local pasta = workspace:WaitForChild("Mapa"):WaitForChild("Esteiras", 15)
+	if not pasta then return end
+	local lista = {}
+	for _, est in ipairs(pasta:GetChildren()) do
+		local i = tonumber(string.match(est.Name, "%d+"))
+		local c = est:GetAttribute("Centro")
+		local listras = {}
+		for _, p in ipairs(est:GetChildren()) do if p.Name == "Listra" then table.insert(listras, {p = p, cf = p.CFrame}) end end
+		local mais = est:FindFirstChild("Mais") and est.Mais:FindFirstChildOfClass("TextLabel")
+		table.insert(lista, {i = i, c = c, listras = listras, mais = mais, off = 0})
+	end
+	RunS.RenderStepped:Connect(function(dt)
+		for _, e in ipairs(lista) do
+			local info = velEsteira[e.i]
+			local v = info and info.vel or 0
+			e.off = (e.off + v * dt) % 2
+			for _, l in ipairs(e.listras) do l.p.CFrame = l.cf + V3(0, 0, e.off) end
+			if e.mais then
+				local t = info and math.clamp((os.clock() - info.pop) / 0.7, 0, 1) or 1
+				e.mais.TextTransparency = t; e.mais.TextStrokeTransparency = t
+				e.mais.Position = UDim2.fromScale(0, -0.4 * t)
+			end
+		end
+	end)
+end)
+
 local function ambiente(a)
 	local m = a.model
 	local tipo = m:GetAttribute("Comportamento") or "parado"
 	if tipo == "carrega" then carrega(a); return end
 	if tipo == "persegue" then persegue(a); return end
+	if tipo == "esteira" then naEsteira(a); return end
 	task.wait(math.random() * 2)
 	if tipo == "anda" then
 		local A, B = m:GetAttribute("AndaA"), m:GetAttribute("AndaB")
@@ -236,6 +290,49 @@ task.spawn(function()
 		end
 	end)
 end)
+
+-- ================= luz e cor por bioma (segue a camera) =================
+do
+	local Lighting = game:GetService("Lighting")
+	local cc = Lighting:WaitForChild("CorBioma", 10)
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local C3 = Color3.fromRGB
+	-- {tinta, cor da neblina, densidade, brilho}
+	local PLOTS = {C3(255, 250, 240), C3(200, 220, 255), 0.3, 0.02}
+	local BIOMAS = {
+		{C3(245, 255, 235), C3(190, 225, 200), 0.32, 0.02},  -- Floresta
+		{C3(255, 250, 235), C3(215, 235, 255), 0.28, 0.05},  -- Praia
+		{C3(255, 238, 205), C3(240, 215, 170), 0.36, 0.04},  -- Deserto
+		{C3(255, 240, 210), C3(230, 210, 160), 0.34, 0.03},  -- Savana
+		{C3(228, 240, 255), C3(215, 230, 255), 0.4, 0.04},   -- Neve
+		{C3(225, 240, 215), C3(150, 175, 140), 0.48, -0.02}, -- Pantano
+		{C3(255, 205, 180), C3(150, 80, 60), 0.45, -0.04},   -- Vulcao
+		{C3(225, 245, 255), C3(170, 220, 255), 0.36, 0.03},  -- Cristal
+		{C3(220, 205, 255), C3(70, 40, 120), 0.45, -0.05},   -- Cosmico
+	}
+	local SEG = 120
+	local function alvoEm(z)
+		if z > 0 then return PLOTS end
+		local pos = -z / SEG                -- 0..9 ao longo do corredor
+		local i = math.clamp(math.floor(pos) + 1, 1, #BIOMAS)
+		local j = math.clamp(i + 1, 1, #BIOMAS)
+		local f = math.clamp((pos - math.floor(pos) - 0.85) / 0.15, 0, 1) -- mistura no fim de cada bioma
+		local a, b = BIOMAS[i], BIOMAS[j]
+		return {a[1]:Lerp(b[1], f), a[2]:Lerp(b[2], f), a[3] + (b[3] - a[3]) * f, a[4] + (b[4] - a[4]) * f}
+	end
+	if cc then
+		RunS.RenderStepped:Connect(function(dt)
+			local t = alvoEm(cam.CFrame.Position.Z)
+			local k = 1 - math.exp(-2.5 * dt)
+			cc.TintColor = cc.TintColor:Lerp(t[1], k)
+			cc.Brightness = cc.Brightness + (t[4] - cc.Brightness) * k
+			if atm then
+				atm.Color = atm.Color:Lerp(t[2], k)
+				atm.Density = atm.Density + (t[3] - atm.Density) * k
+			end
+		end)
+	end
+end
 
 -- ================= roteiro =================
 local sam, mae = atores.Sam, atores.Mae
