@@ -11,21 +11,14 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 -- So no modo de edicao (no Play o plugin tambem carrega, mas nao deve fazer nada la)
 if not RunService:IsEdit() then return end
 
-local VERSAO_PLUGIN = 2
+local VERSAO_PLUGIN = 3
 local REPO_PADRAO = "Sammywyz/Videos-Sam"
 local PASTA_PADRAO = "studio"
--- Branches tentadas em ordem; a primeira que tiver <pasta>/kit.json vale.
-local BRANCHES_PADRAO = { "main", "claude/project-thread-ds7rdc" }
-local INTERVALO = 90 -- segundos entre checagens automaticas (o GitHub deixa ~60 consultas por hora sem login)
-local VOLTA_COMPLETA = 6 -- a cada 6 checagens automaticas, confere todas as branches de novo
+local BRANCH_PADRAO = "main"
+local INTERVALO = 120 -- segundos entre checagens automaticas (so baixa um arquivinho de versao)
 
 local ativo = true
 local ocupado = false
-local etags = {}      -- branch -> etag da ultima resposta
-local shas = {}       -- branch -> ultimo sha visto
-local semKit = {}     -- sha -> true quando esse commit nao tem kit.json
-local kitDoSha = {}   -- sha -> kit.json ja lido
-local branchAtual = nil -- branch onde o kit foi achado
 
 local function log(msg) print("[KIT] " .. msg) end
 local function aviso(msg) warn("[KIT] " .. msg) end
@@ -88,43 +81,16 @@ local function erroHttp(msg)
 	end
 end
 
--- Pergunta ao GitHub o commit mais novo da branch. Com ETag, resposta 304 = nada mudou (nao gasta limite).
-local function shaDaBranch(repo, branch)
-	local url = "https://api.github.com/repos/" .. repo .. "/commits/" .. HttpService:UrlEncode(branch)
-	local cab = { ["Accept"] = "application/vnd.github.sha" }
-	if etags[branch] and shas[branch] then cab["If-None-Match"] = etags[branch] end
-	local res, err = pedir(url, cab)
-	if not res then return nil, err end
-	if res.StatusCode == 304 then return shas[branch], nil end
-	if res.StatusCode == 200 then
-		local sha = trim(res.Body)
-		if string.len(sha) ~= 40 then
-			-- se o cabecalho Accept nao passou, o GitHub manda JSON
-			local okJ, j = pcall(function() return HttpService:JSONDecode(res.Body) end)
-			if okJ and type(j) == "table" and type(j.sha) == "string" then sha = j.sha end
-		end
-		if string.len(sha) == 40 then
-			shas[branch] = sha
-			local et = nil
-			for k, v in pairs(res.Headers or {}) do
-				if string.lower(k) == "etag" then et = v end
-			end
-			etags[branch] = et
-			return sha, nil
-		end
-		return nil, "resposta estranha do GitHub"
-	end
-	if res.StatusCode == 404 or res.StatusCode == 422 then return nil, "branch nao existe" end
-	if res.StatusCode == 403 or res.StatusCode == 429 then return nil, "limite do GitHub atingido, tenta de novo em alguns minutos" end
-	return nil, "GitHub respondeu " .. tostring(res.StatusCode)
-end
-
-local function arquivoNoCommit(repo, sha, caminho)
-	local url = "https://raw.githubusercontent.com/" .. repo .. "/" .. sha .. "/" .. caminho
+-- Baixa um arquivo do raw.githubusercontent.com (nao usa a API do GitHub, que tem limite de 60 por hora).
+-- O "?t=" no fim faz o GitHub mandar a versao nova em vez da guardada no cache.
+local function baixar(repo, branch, caminho, marca)
+	local url = "https://raw.githubusercontent.com/" .. repo .. "/" .. branch .. "/" .. caminho .. "?t=" .. marca
 	local res, err = pedir(url, nil)
 	if not res then return nil, err end
 	if res.StatusCode == 200 then return res.Body, nil end
-	return nil, "arquivo " .. caminho .. " (" .. tostring(res.StatusCode) .. ")"
+	if res.StatusCode == 404 then return nil, "nao achei " .. caminho .. " na branch " .. branch end
+	if res.StatusCode == 429 or res.StatusCode == 403 then return nil, "GitHub pediu pra esperar, tento de novo daqui a pouco" end
+	return nil, "GitHub respondeu " .. tostring(res.StatusCode) .. " pra " .. caminho
 end
 
 local function acharLugar(caminho)
@@ -163,40 +129,26 @@ local function escreveFonte(s, fonte)
 	return false
 end
 
--- Procura o kit nas branches e devolve repo, pasta, branch, sha, kit
-local function acharKit(cfg, rapido)
+-- Le studio/versao.txt (arquivinho) e, se mudou, baixa studio/pacote.json (kit.json + todos os scripts juntos).
+local pacoteCache = {} -- versao -> pacote
+local function acharKit(cfg)
 	local repo = valor(cfg, "Repo", REPO_PADRAO)
 	local pasta = valor(cfg, "Pasta", PASTA_PADRAO)
-	local branches = BRANCHES_PADRAO
-	local b = valor(cfg, "Branch", nil)
-	if b then branches = { b } elseif rapido and branchAtual then branches = { branchAtual } end
-	local ultimoErro = nil
-	for _, branch in ipairs(branches) do
-		local sha, err = shaDaBranch(repo, branch)
-		if sha and kitDoSha[sha] then
-			branchAtual = branch
-			return repo, pasta, branch, sha, kitDoSha[sha]
-		elseif sha and not semKit[sha] then
-			local txt, err2 = arquivoNoCommit(repo, sha, pasta .. "/kit.json")
-			if txt then
-				local ok, kit = pcall(function() return HttpService:JSONDecode(txt) end)
-				if ok and type(kit) == "table" then
-					kitDoSha[sha] = kit
-					branchAtual = branch
-					return repo, pasta, branch, sha, kit
-				end
-				ultimoErro = "kit.json com erro na branch " .. branch
-			else
-				semKit[sha] = true
-				ultimoErro = err2
-			end
-		elseif sha and semKit[sha] then
-			-- branch sem kit, tenta a proxima
-		else
-			ultimoErro = err
-		end
+	local branch = valor(cfg, "Branch", BRANCH_PADRAO)
+	local marca = tostring(os.time()) .. tostring(math.random(1000, 9999))
+	local ver, err = baixar(repo, branch, pasta .. "/versao.txt", marca)
+	if not ver then return nil, err end
+	ver = trim(ver)
+	if pacoteCache[ver] then return repo, pasta, branch, ver, pacoteCache[ver] end
+	local txt, err2 = baixar(repo, branch, pasta .. "/pacote.json", ver .. "-" .. marca)
+	if not txt then return nil, err2 end
+	local ok, pac = pcall(function() return HttpService:JSONDecode(txt) end)
+	if not ok or type(pac) ~= "table" or type(pac.kit) ~= "table" or type(pac.arquivos) ~= "table" then
+		return nil, "pacote.json veio com erro"
 	end
-	return nil, ultimoErro
+	if pac.versao ~= ver then return nil, "o GitHub ainda esta atualizando, tento de novo daqui a pouco" end
+	pacoteCache[ver] = pac
+	return repo, pasta, branch, ver, pac
 end
 
 -- congela o visual dos personagens (lista em ServerStorage > Personagens): cada um e salvo UMA vez como
@@ -233,31 +185,32 @@ local function congelarPersonagens(cfg)
 	if #falhas > 0 then aviso("Nao achei o avatar de: " .. table.concat(falhas, ", ")) end
 end
 
-local function aplicar(forcar, rapido)
+local function aplicar(forcar)
 	if ocupado then return end
 	local cfg = pastaKit()
 	if not cfg then return end
 	ocupado = true
 	local ok, erro = pcall(function()
-		local repo, pasta, branch, sha, kit = acharKit(cfg, rapido)
+		local repo, pasta, branch, ver, pac = acharKit(cfg)
 		if not repo then
 			local e = pasta or "kit nao encontrado"
 			if string.find(tostring(e), "Http", 1, true) or string.find(tostring(e), "http", 1, true) then erroHttp(e) else aviso(e) end
 			escreveValor(cfg, "Status", "erro: " .. tostring(e))
 			return
 		end
+		local kit = pac.kit
 		if tonumber(kit.versaoPlugin) and tonumber(kit.versaoPlugin) > VERSAO_PLUGIN then
 			aviso("Tem plugin novo! Clique direito em ServerStorage > KitGitHub > CarregadorGitHub > Save as Local Plugin (substituir).")
 		end
 		local modo = valor(cfg, "Modo", kit.modo or "cena")
-		local marca = sha .. "|" .. modo
+		local marca = ver .. "|" .. modo
 		if not forcar and valor(cfg, "Aplicado", "") == marca then return end
 
-		-- baixa tudo antes de mexer em qualquer coisa
+		-- tudo ja veio no pacote: confere antes de mexer em qualquer coisa
 		local fontes = {}
 		for i, item in ipairs(kit.scripts or {}) do
-			local txt, err = arquivoNoCommit(repo, sha, pasta .. "/" .. item.arquivo)
-			if not txt then error("nao baixei " .. tostring(err)) end
+			local txt = pac.arquivos[item.arquivo]
+			if type(txt) ~= "string" then error("o pacote nao tem " .. tostring(item.arquivo)) end
 			if type(item.trocar) == "table" then
 				for de, para in pairs(item.trocar) do
 					if para == "$modo" then para = modo end
@@ -295,8 +248,8 @@ local function aplicar(forcar, rapido)
 
 		congelarPersonagens(cfg)
 		escreveValor(cfg, "Aplicado", marca)
-		escreveValor(cfg, "Status", "ok: " .. string.sub(sha, 1, 7) .. " (" .. branch .. "), modo " .. modo .. ", " .. os.date("%d/%m %H:%M"))
-		log("Atualizado para " .. string.sub(sha, 1, 7) .. " da branch " .. branch .. ", modo " .. modo .. ". Pode dar Play.")
+		escreveValor(cfg, "Status", "ok: versao " .. ver .. " (" .. branch .. "), modo " .. modo .. ", " .. os.date("%d/%m %H:%M"))
+		log("Atualizado para a versao " .. ver .. " da branch " .. branch .. ", modo " .. modo .. ". Pode dar Play.")
 	end)
 	ocupado = false
 	if not ok then
@@ -341,10 +294,8 @@ task.spawn(function()
 		local okC, errC = pcall(congelarPersonagens, cfg)
 		if not okC then aviso("Erro ao congelar personagens: " .. tostring(errC)) end
 	end
-	local volta = 0
 	while ativo do
 		task.wait(INTERVALO)
-		volta = volta + 1
-		if ativo and pastaKit() then aplicar(false, volta % VOLTA_COMPLETA ~= 0) end
+		if ativo and pastaKit() then aplicar(false) end
 	end
 end)
