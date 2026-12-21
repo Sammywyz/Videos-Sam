@@ -16,13 +16,16 @@ local REPO_PADRAO = "Sammywyz/Videos-Sam"
 local PASTA_PADRAO = "studio"
 -- Branches tentadas em ordem; a primeira que tiver <pasta>/kit.json vale.
 local BRANCHES_PADRAO = { "main", "claude/project-thread-ds7rdc" }
-local INTERVALO = 60 -- segundos entre checagens automaticas (com ETag, checagem sem mudanca nao gasta limite)
+local INTERVALO = 90 -- segundos entre checagens automaticas (o GitHub deixa ~60 consultas por hora sem login)
+local VOLTA_COMPLETA = 6 -- a cada 6 checagens automaticas, confere todas as branches de novo
 
 local ativo = true
 local ocupado = false
 local etags = {}      -- branch -> etag da ultima resposta
 local shas = {}       -- branch -> ultimo sha visto
 local semKit = {}     -- sha -> true quando esse commit nao tem kit.json
+local kitDoSha = {}   -- sha -> kit.json ja lido
+local branchAtual = nil -- branch onde o kit foi achado
 
 local function log(msg) print("[KIT] " .. msg) end
 local function aviso(msg) warn("[KIT] " .. msg) end
@@ -158,20 +161,27 @@ local function escreveFonte(s, fonte)
 end
 
 -- Procura o kit nas branches e devolve repo, pasta, branch, sha, kit
-local function acharKit(cfg)
+local function acharKit(cfg, rapido)
 	local repo = valor(cfg, "Repo", REPO_PADRAO)
 	local pasta = valor(cfg, "Pasta", PASTA_PADRAO)
 	local branches = BRANCHES_PADRAO
 	local b = valor(cfg, "Branch", nil)
-	if b then branches = { b } end
+	if b then branches = { b } elseif rapido and branchAtual then branches = { branchAtual } end
 	local ultimoErro = nil
 	for _, branch in ipairs(branches) do
 		local sha, err = shaDaBranch(repo, branch)
-		if sha and not semKit[sha] then
+		if sha and kitDoSha[sha] then
+			branchAtual = branch
+			return repo, pasta, branch, sha, kitDoSha[sha]
+		elseif sha and not semKit[sha] then
 			local txt, err2 = arquivoNoCommit(repo, sha, pasta .. "/kit.json")
 			if txt then
 				local ok, kit = pcall(function() return HttpService:JSONDecode(txt) end)
-				if ok and type(kit) == "table" then return repo, pasta, branch, sha, kit end
+				if ok and type(kit) == "table" then
+					kitDoSha[sha] = kit
+					branchAtual = branch
+					return repo, pasta, branch, sha, kit
+				end
 				ultimoErro = "kit.json com erro na branch " .. branch
 			else
 				semKit[sha] = true
@@ -186,13 +196,13 @@ local function acharKit(cfg)
 	return nil, ultimoErro
 end
 
-local function aplicar(forcar)
+local function aplicar(forcar, rapido)
 	if ocupado then return end
 	local cfg = pastaKit()
 	if not cfg then return end
 	ocupado = true
 	local ok, erro = pcall(function()
-		local repo, pasta, branch, sha, kit = acharKit(cfg)
+		local repo, pasta, branch, sha, kit = acharKit(cfg, rapido)
 		if not repo then
 			local e = pasta or "kit nao encontrado"
 			if string.find(tostring(e), "Http", 1, true) or string.find(tostring(e), "http", 1, true) then erroHttp(e) else aviso(e) end
@@ -287,8 +297,10 @@ task.spawn(function()
 		ligarModo(cfg)
 		aplicar(false)
 	end
+	local volta = 0
 	while ativo do
 		task.wait(INTERVALO)
-		if ativo and pastaKit() then aplicar(false) end
+		volta = volta + 1
+		if ativo and pastaKit() then aplicar(false, volta % VOLTA_COMPLETA ~= 0) end
 	end
 end)
