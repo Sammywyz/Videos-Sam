@@ -32,7 +32,7 @@ local function ovo(pos, cor, tipo, pai, tam)
 	corpo.Parent = m; m.PrimaryPart = corpo
 	local corPinta, matPinta = Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic
 	if tipo == "secreto" then corpo.Color = Color3.fromRGB(20, 15, 30); corPinta = cor; matPinta = Enum.Material.Neon
-	elseif tipo == "divino" then corpo.Material = Enum.Material.Neon; corPinta = Color3.fromRGB(255, 255, 255); matPinta = Enum.Material.Neon end
+	elseif tipo == "divino" then corpo.Material = Enum.Material.SmoothPlastic; corpo.Reflectance = 0.2; corPinta = Color3.fromRGB(255, 250, 225); matPinta = Enum.Material.SmoothPlastic end
 	local pintas = { {0.4, 0.6}, {1.2, 2.2}, {1.5, 4.0}, {2.1, 1.0}, {2.0, 3.2}, {0.9, 5.2}, {2.5, 5.0}, {1.7, 0.1} }
 	for _, pp in ipairs(pintas) do
 		local phi, th = pp[1], pp[2]
@@ -48,13 +48,13 @@ local function ovo(pos, cor, tipo, pai, tam)
 	if tipo == "secreto" then
 		local l = Instance.new("PointLight"); l.Color = cor; l.Range = 10; l.Brightness = 2; l.Parent = corpo
 	elseif tipo == "divino" then
-		local l = Instance.new("PointLight"); l.Color = cor; l.Range = 14; l.Brightness = 3; l.Parent = corpo
+		local l = Instance.new("PointLight"); l.Color = cor; l.Range = 9; l.Brightness = 1; l.Shadows = false; l.Parent = corpo
 		local sk = Instance.new("Sparkles"); sk.SparkleColor = Color3.fromRGB(255, 240, 170); sk.Parent = corpo
 		-- aureola
 		local h = Instance.new("Part"); h.Name = "Aureola"; h.Anchored = true; h.CanCollide = false; h.Material = Enum.Material.Neon
 		h.Color = Color3.fromRGB(255, 230, 120); h.Size = Vector3.new(0.3, 2.4 * tam, 2.4 * tam)
 		h.Shape = Enum.PartType.Cylinder; h.CFrame = CFrame.new(corpo.Position + Vector3.new(0, b + 0.8 * tam, 0)) * CFrame.Angles(0, 0, math.rad(90))
-		h.Transparency = 0.2; h.Parent = m
+		h.Transparency = 0.45; h.Parent = m
 		local w = Instance.new("WeldConstraint"); w.Part0 = corpo; w.Part1 = h; w.Parent = h
 	end
 	return m, corpo
@@ -181,7 +181,7 @@ local biomas = { -- nome, chao1, chao2, parede1, parede2, cor do ovo, material d
 	{"Praia", rgb(240,220,150), rgb(225,205,135), rgb(230,210,150), rgb(210,190,130), rgb(90,200,220)},
 	{"Deserto", rgb(225,190,110), rgb(210,175,95), rgb(200,150,80), rgb(180,130,65), rgb(255,160,60)},
 	{"Savana", rgb(190,170,70), rgb(170,150,60), TERRA1, TERRA2, rgb(255,210,90)},
-	{"Neve", rgb(240,245,255), rgb(220,230,245), rgb(200,215,235), rgb(180,200,225), rgb(140,200,255)},
+	{"Neve", rgb(222,230,244), rgb(204,215,234), rgb(190,205,228), rgb(172,190,218), rgb(140,200,255)},
 	{"Pantano", rgb(70,90,50), rgb(55,75,40), rgb(80,70,45), rgb(65,55,35), rgb(150,200,80)},
 	{"Vulcao", rgb(60,45,40), rgb(45,35,30), rgb(70,40,30), rgb(50,30,25), rgb(255,80,30)},
 	{"Cristal", rgb(150,220,240), rgb(120,200,230), rgb(110,160,220), rgb(90,140,200), rgb(120,255,255)},
@@ -247,7 +247,8 @@ local function dragao(base)
 	end
 	local R = CFrame.Angles; local C = CFrame.new
 	-- corpo deitado (frente = -Z), barriga, peito
-	bola("Corpo", Vector3.new(7.5, 5.4, 11), C(0, 2.9, 0), CORPO, nil, {Respira = 1})
+	local corpoD = bola("Corpo", Vector3.new(7.5, 5.4, 11), C(0, 2.9, 0), CORPO, nil, {Respira = 1})
+	m.PrimaryPart = corpoD
 	bola("Peito", Vector3.new(5, 3.8, 3.4), C(0, 2.5, -4.6), BARRIGA, nil, {Respira = 1})
 	-- cabeca apoiada nas patas
 	local cab = bola("Cabeca", Vector3.new(5.6, 4.8, 5.2), C(0, 2.7, -8), CORPO)
@@ -257,6 +258,9 @@ local function dragao(base)
 		bola("Narina", Vector3.new(0.4, 0.3, 0.3), C(sx * 0.7, 2.75, -11.95), ESCURO)
 		-- olhos fechados (risquinho curvo) e bochecha rosada
 		bloco("OlhoFechado", Vector3.new(1.1, 0.16, 0.12), C(sx * 1.35, 3.55, -10.18) * R(0, sx * 0.25, sx * -0.28), ESCURO)
+		-- olhos abertos (escondidos ate ele acordar)
+		local oa = bola("OlhoAberto", Vector3.new(1.2, 1.3, 0.5), C(sx * 1.35, 3.6, -10.05) * R(0, sx * 0.25, 0), rgb(255, 255, 255)); oa.Transparency = 1
+		local pu = bola("Pupila", Vector3.new(0.55, 0.8, 0.3), C(sx * 1.3, 3.55, -10.3) * R(0, sx * 0.25, 0), ESCURO); pu.Transparency = 1
 		bola("Bochecha", Vector3.new(1, 0.55, 0.2), C(sx * 1.95, 2.85, -9.85) * R(0, sx * 0.45, 0), BOCHECHA, Enum.Material.SmoothPlastic)
 		-- chifres pra tras
 		bola("Chifre", Vector3.new(0.75, 0.75, 2.8), C(sx * 1.4, 5.1, -6.9) * R(math.rad(30), sx * math.rad(-12), 0), CHIFRE)
@@ -309,7 +313,9 @@ local function dragao(base)
 end
 -- dragao deitado olhando pro meio do corredor (cabeca pra +X), no bioma Neve (z -480..-600)
 local NINHO = Vector3.new(-14, 0, -556)
-dragao(CFrame.new(NINHO) * CFrame.Angles(0, math.rad(-90), 0))
+local dragaoM = dragao(CFrame.new(NINHO) * CFrame.Angles(0, math.rad(-90), 0))
+-- o ninho e os cristais ficam; o resto do dragao o cliente move quando ele acorda
+for _, p in ipairs(dragaoM:GetChildren()) do if p.Name == "NinhoNeve" or p.Name == "Cristal" then p:SetAttribute("Fixo", true) end end
 -- ovo dourado bem na frente do focinho (menor, pra caber na mao)
 local ovoDouradoM = ovo(Vector3.new(0, 0, -556), rgb(255, 200, 40), "divino", mapa, 0.75)
 ovoDouradoM.Name = "OvoDourado"
@@ -327,16 +333,16 @@ local function efeito(classe, nome)
 	e.Name = nome; e.Parent = Lighting; return e
 end
 Lighting.ClockTime = 14.5; Lighting.GeographicLatitude = 35
-Lighting.Brightness = 2.6; Lighting.ExposureCompensation = 0.1
+Lighting.Brightness = 2; Lighting.ExposureCompensation = -0.25
 Lighting.Ambient = rgb(70, 70, 80); Lighting.OutdoorAmbient = rgb(140, 140, 150)
 Lighting.ShadowSoftness = 0.25
-pcall(function() Lighting.EnvironmentDiffuseScale = 1; Lighting.EnvironmentSpecularScale = 1 end)
+pcall(function() Lighting.EnvironmentDiffuseScale = 0.8; Lighting.EnvironmentSpecularScale = 0.4 end)
 local atm = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
-atm.Density = 0.32; atm.Offset = 0.15; atm.Color = rgb(200, 220, 255); atm.Decay = rgb(120, 140, 180); atm.Glare = 0.25; atm.Haze = 1.6
+atm.Density = 0.32; atm.Offset = 0.15; atm.Color = rgb(200, 220, 255); atm.Decay = rgb(120, 140, 180); atm.Glare = 0; atm.Haze = 1.2
 atm.Parent = Lighting
-local bloom = efeito("BloomEffect", "Bloom"); bloom.Intensity = 0.7; bloom.Size = 28; bloom.Threshold = 1.4
-local cc = efeito("ColorCorrectionEffect", "CorBioma"); cc.Saturation = 0.18; cc.Contrast = 0.1; cc.Brightness = 0.02; cc.TintColor = rgb(255, 250, 240)
-local raios = efeito("SunRaysEffect", "RaiosDeSol"); raios.Intensity = 0.07; raios.Spread = 0.75
+local bloom = efeito("BloomEffect", "Bloom"); bloom.Intensity = 0.3; bloom.Size = 18; bloom.Threshold = 2.2 -- so o que e muito claro brilha (sem estourar)
+local cc = efeito("ColorCorrectionEffect", "CorBioma"); cc.Saturation = 0.15; cc.Contrast = 0.08; cc.Brightness = 0; cc.TintColor = rgb(255, 250, 240)
+local raios = efeito("SunRaysEffect", "RaiosDeSol"); raios.Intensity = 0.035; raios.Spread = 0.6
 -- nuvens de verdade do Roblox (sem asset)
 pcall(function()
 	local nuv = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")

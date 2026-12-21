@@ -6,7 +6,7 @@
 
 ## Lógica do Steal an Egg (como o Sam entende)
 
-- O jogador sobe a velocidade na esteira e fica super rápido.
+- O jogador sobe a velocidade na esteira e fica super rápido. As criaturas também são rápidas (21/12): quando um bicho persegue, corre no mesmo nível, com efeito de velocidade.
 - Rouba os ovos das criaturas nos biomas do corredor e leva pro plot dele.
 - No meio do caminho, outros jogadores podem roubar dele.
 - Do plot, só se pega pagando Robux (ninguém rouba de plot na cena).

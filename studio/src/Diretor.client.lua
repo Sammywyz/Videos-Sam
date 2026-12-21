@@ -266,30 +266,162 @@ pasta.ChildAdded:Connect(function(m)
 	if a and m:GetAttribute("Papel") == "figurante" then task.spawn(ambiente, a) end
 end)
 
--- ================= dragao dormindo (respira e solta Zzz) =================
+-- ================= dragao: dorme (respira, Zzz), acorda e corre a galope =================
+local Dragao = {pos = V3(-14, 0, -556), yaw = math.rad(-90), vel = 0, fase = 0, acordado = false, lev = 0}
 task.spawn(function()
 	local dr = workspace:WaitForChild("Mapa"):WaitForChild("Dragao", 15)
 	if not dr then return end
-	local resp = {}
-	for _, p in ipairs(dr:GetDescendants()) do
-		if p:IsA("BasePart") and p:GetAttribute("Respira") then
-			local me = p:FindFirstChildOfClass("SpecialMesh"); if me then table.insert(resp, me) end
+	local ninho = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
+	Dragao.pos = V3(ninho.X, 0, ninho.Z)
+	local base0 = CFrame.new(ninho) * CFrame.Angles(0, math.rad(-90), 0)
+	Dragao.model = dr
+	local resp, pecas = {}, {}
+	local CABECA = {Cabeca = 1, Focinho = 1, FocinhoClaro = 1, Narina = 1, OlhoFechado = 1, OlhoAberto = 1, Pupila = 1, Bochecha = 1, Chifre = 1, ChifrePonta = 1, Orelha = 1}
+	for _, p in ipairs(dr:GetChildren()) do
+		if p:IsA("BasePart") and not p:GetAttribute("Fixo") then
+			local rel = base0:ToObjectSpace(p.CFrame)
+			local g = "corpo"
+			if p.Name == "PataFrente" or (p.Name == "Garra" and rel.Position.Z < -8) then g = "frente"
+			elseif p.Name == "PeTras" or (p.Name == "Garra" and rel.Position.Z > -3) then g = "tras"
+			elseif p.Name == "Coxa" then g = "coxa"
+			elseif p.Name == "Rabo" or p.Name == "RaboCristal" then g = "rabo"
+			elseif CABECA[p.Name] then g = "cabeca" end
+			table.insert(pecas, {p = p, rel = rel, g = g})
+			if p:GetAttribute("Respira") then
+				local me = p:FindFirstChildOfClass("SpecialMesh"); if me then table.insert(resp, me) end
+			end
 		end
 	end
 	local cab = dr:FindFirstChild("Cabeca")
 	local z = cab and cab:FindFirstChild("Zzz")
 	local tl = z and z:FindFirstChildOfClass("TextLabel")
-	RunS.RenderStepped:Connect(function()
+	Dragao.cab = cab
+	function Dragao.cabeca() return cab and cab.Position or Dragao.pos + V3(0, 4, 0) end
+	function Dragao.acordar()
+		Dragao.acordado = true
+		if z then z.Enabled = false end
+		for _, x in ipairs(pecas) do
+			if x.p.Name == "OlhoFechado" then x.p.Transparency = 1 end
+			if x.p.Name == "OlhoAberto" or x.p.Name == "Pupila" then x.p.Transparency = 0 end
+		end
+		if cab then
+			local bb = Instance.new("BillboardGui"); bb.Size = UDim2.fromScale(3, 3); bb.StudsOffset = V3(0, 5, 0); bb.Adornee = cab; bb.Parent = cab
+			local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = "!"; t.TextScaled = true
+			t.Font = Enum.Font.FredokaOne; t.TextColor3 = Color3.fromRGB(255, 60, 60); t.TextStrokeTransparency = 0; t.Parent = bb
+			task.delay(2.5, function() bb:Destroy() end)
+		end
+	end
+	function Dragao.correr(pontos, vel) Dragao.rota = pontos; Dragao.rotaI = 1; Dragao.velMax = vel or 36 end
+	-- poeira/neve levantando debaixo dele
+	local poeira = Instance.new("ParticleEmitter"); poeira.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	poeira.Rate = 0; poeira.Lifetime = NumberRange.new(0.8, 1.4); poeira.Speed = NumberRange.new(3, 7); poeira.SpreadAngle = Vector2.new(60, 60)
+	poeira.Size = NumberSequence.new(2.5, 6); poeira.Transparency = NumberSequence.new(0.4, 1); poeira.Color = ColorSequence.new(Color3.fromRGB(235, 240, 250))
+	poeira.EmissionDirection = Enum.NormalId.Top; poeira.Acceleration = V3(0, 3, 0)
+	local apo = Instance.new("Attachment"); apo.Position = V3(0, -2.6, 0); apo.Parent = dr.PrimaryPart or cab; poeira.Parent = apo
+	Dragao.poeira = poeira
+	RunS.RenderStepped:Connect(function(dt)
 		local t = os.clock()
-		local b = math.sin(t * 1.6)
+		local b = math.sin(t * (Dragao.acordado and 4 or 1.6))
 		for _, me in ipairs(resp) do me.Scale = V3(1 + 0.02 * b, 1 + 0.05 * b, 1 + 0.015 * b) end
-		if z and tl then
-			local c = (t * 0.4) % 1
-			z.StudsOffset = V3(1.5 + c * 1.5, 4 + c * 3.5, 0)
-			tl.TextTransparency = c * c; tl.TextStrokeTransparency = c * c
+		if not Dragao.acordado then
+			if z and tl then
+				local c = (t * 0.4) % 1
+				z.StudsOffset = V3(1.5 + c * 1.5, 4 + c * 3.5, 0)
+				tl.TextTransparency = c * c; tl.TextStrokeTransparency = c * c
+			end
+			return
+		end
+		-- movimento pela rota (acelera rapido: as criaturas tambem sao rapidas)
+		if Dragao.rota then
+			local alvo = Dragao.rota[Dragao.rotaI]
+			local d = V3(alvo.X, 0, alvo.Z) - Dragao.pos
+			if d.Magnitude < 2 and Dragao.rotaI < #Dragao.rota then Dragao.rotaI = Dragao.rotaI + 1 end
+			alvo = Dragao.rota[Dragao.rotaI]; d = V3(alvo.X, 0, alvo.Z) - Dragao.pos
+			local resto = d.Magnitude
+			local vAlvo = math.min(Dragao.velMax, math.sqrt(2 * 40 * math.max(resto - 0.1, 0)))
+			if vAlvo > Dragao.vel then Dragao.vel = math.min(vAlvo, Dragao.vel + 45 * dt) else Dragao.vel = math.max(vAlvo, Dragao.vel - 60 * dt) end
+			if resto > 0.05 then
+				local yawAlvo = math.atan2(-d.X, -d.Z)
+				Dragao.yaw = Dragao.yaw + Anim.angulo(yawAlvo - Dragao.yaw) * (1 - math.exp(-6 * dt))
+				Dragao.pos = Dragao.pos + d.Unit * math.min(Dragao.vel * dt, resto)
+			end
+			if Dragao.rotaI == #Dragao.rota and resto < 0.1 then Dragao.rota = nil end
+		else
+			Dragao.vel = math.max(0, Dragao.vel - 60 * dt)
+		end
+		Dragao.lev = Dragao.lev + (1.3 - Dragao.lev) * (1 - math.exp(-4 * dt)) -- levanta o corpo ao acordar
+		Dragao.fase = (Dragao.fase + Dragao.vel * dt / 13) % 1
+		local g = math.clamp(Dragao.vel / 12, 0, 1)
+		local f = Dragao.fase * math.pi * 2
+		poeira.Rate = Dragao.vel > 18 and 70 or 0
+		local baseCF = CFrame.new(Dragao.pos.X, 0, Dragao.pos.Z) * CFrame.Angles(0, Dragao.yaw, 0)
+		local bob = math.abs(math.sin(f)) * 0.7 * g
+		for _, x in ipairs(pecas) do
+			local e
+			if x.g == "frente" then
+				e = CFrame.new(0, math.max(0, math.sin(f)) * 1.1 * g, -math.cos(f) * 2.2 * g)
+			elseif x.g == "tras" then
+				e = CFrame.new(0, math.max(0, math.sin(f + 2.6)) * 1.1 * g, -math.cos(f + 2.6) * 2.2 * g)
+			elseif x.g == "coxa" then
+				e = CFrame.new(0, Dragao.lev * 0.6 + bob * 0.5, -math.cos(f + 2.6) * 1.2 * g)
+			elseif x.g == "rabo" then
+				e = CFrame.new(math.sin(t * 6 + x.rel.Position.Z * 0.5) * (0.3 + 0.6 * g), Dragao.lev + bob, 0)
+			elseif x.g == "cabeca" then
+				e = CFrame.new(0, Dragao.lev * 1.3 + bob + math.sin(f * 2) * 0.35 * g, 0)
+			else
+				e = CFrame.new(0, Dragao.lev + bob, 0)
+			end
+			x.p.CFrame = baseCF * e * x.rel
 		end
 	end)
 end)
+
+-- ================= efeitos de velocidade (linhas, desfoque, poeira, rastro) =================
+local velocidade
+do
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 2)
+	local gui = Instance.new("ScreenGui"); gui.Name = "Velocidade"; gui.IgnoreGuiInset = true; gui.ResetOnSpawn = false; gui.Enabled = false
+	gui.Parent = pg or workspace.CurrentCamera
+	local linhas = {}
+	for i = 1, 34 do
+		local f = Instance.new("Frame"); f.AnchorPoint = Vector2.new(0.5, 0.5); f.BorderSizePixel = 0
+		f.BackgroundColor3 = Color3.fromRGB(255, 255, 255); f.Parent = gui
+		linhas[i] = {f = f, ang = math.random() * math.pi * 2, r = 0.5 + math.random() * 0.4, vel = 1.2 + math.random() * 1.2}
+	end
+	local blur = Instance.new("BlurEffect"); blur.Size = 0; blur.Parent = cam
+	local ligado, forca = false, 0
+	RunS.RenderStepped:Connect(function(dt)
+		forca = forca + ((ligado and 1 or 0) - forca) * (1 - math.exp(-5 * dt))
+		blur.Size = 3 * forca
+		gui.Enabled = forca > 0.02
+		if not gui.Enabled then return end
+		local tam = gui.AbsoluteSize
+		local cx, cy = tam.X / 2, tam.Y / 2
+		local raio = math.sqrt(cx * cx + cy * cy)
+		for _, l in ipairs(linhas) do
+			l.r = l.r + l.vel * dt
+			if l.r > 1.05 then l.r = 0.45 + math.random() * 0.1; l.ang = math.random() * math.pi * 2; l.vel = 1.2 + math.random() * 1.2 end
+			local comp = raio * 0.18 * l.r
+			local d = raio * l.r
+			l.f.Position = UDim2.fromOffset(cx + math.cos(l.ang) * d, cy + math.sin(l.ang) * d)
+			l.f.Size = UDim2.fromOffset(comp, 2 + 2 * l.r)
+			l.f.Rotation = math.deg(l.ang)
+			l.f.BackgroundTransparency = 1 - forca * 0.55 * (l.r - 0.4) / 0.65
+		end
+	end)
+	velocidade = function(ligar) ligado = ligar end
+end
+-- poeira/neve levantando do pe de um ator quando ele corre muito rapido
+local function poeiraNoPe(a)
+	if a.poeira then return end
+	local at = Instance.new("Attachment"); at.Position = V3(0, -2.6, 0); at.Parent = a.hrp
+	local e = Instance.new("ParticleEmitter"); e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Rate = 0; e.Lifetime = NumberRange.new(0.5, 0.9); e.Speed = NumberRange.new(2, 4); e.SpreadAngle = Vector2.new(50, 50)
+	e.Size = NumberSequence.new(0.8, 2.6); e.Transparency = NumberSequence.new(0.45, 1); e.Color = ColorSequence.new(Color3.fromRGB(235, 240, 250))
+	e.EmissionDirection = Enum.NormalId.Top; e.Parent = at
+	a.poeira = e
+	RunS.RenderStepped:Connect(function() e.Rate = a.vel > 18 and 45 or 0 end)
+end
 
 -- ================= luz e cor por bioma (segue a camera) =================
 do
@@ -298,16 +430,16 @@ do
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	local C3 = Color3.fromRGB
 	-- {tinta, cor da neblina, densidade, brilho}
-	local PLOTS = {C3(255, 250, 240), C3(200, 220, 255), 0.3, 0.02}
+	local PLOTS = {C3(255, 250, 240), C3(200, 220, 255), 0.3, 0}
 	local BIOMAS = {
-		{C3(245, 255, 235), C3(190, 225, 200), 0.32, 0.02},  -- Floresta
-		{C3(255, 250, 235), C3(215, 235, 255), 0.28, 0.05},  -- Praia
-		{C3(255, 238, 205), C3(240, 215, 170), 0.36, 0.04},  -- Deserto
-		{C3(255, 240, 210), C3(230, 210, 160), 0.34, 0.03},  -- Savana
-		{C3(228, 240, 255), C3(215, 230, 255), 0.4, 0.04},   -- Neve
+		{C3(245, 255, 235), C3(190, 225, 200), 0.32, 0},  -- Floresta
+		{C3(255, 250, 235), C3(215, 235, 255), 0.28, 0},  -- Praia
+		{C3(255, 238, 205), C3(240, 215, 170), 0.36, -0.01},  -- Deserto
+		{C3(255, 240, 210), C3(230, 210, 160), 0.34, 0},  -- Savana
+		{C3(228, 238, 255), C3(215, 230, 255), 0.4, -0.04},   -- Neve (sem estourar o branco)
 		{C3(225, 240, 215), C3(150, 175, 140), 0.48, -0.02}, -- Pantano
 		{C3(255, 205, 180), C3(150, 80, 60), 0.45, -0.04},   -- Vulcao
-		{C3(225, 245, 255), C3(170, 220, 255), 0.36, 0.03},  -- Cristal
+		{C3(225, 245, 255), C3(170, 220, 255), 0.36, -0.02},  -- Cristal
 		{C3(220, 205, 255), C3(70, 40, 120), 0.45, -0.05},   -- Cosmico
 	}
 	local SEG = 120
@@ -392,7 +524,8 @@ local function roteiro()
 	legenda("Correndo e freando (a mae viu)")
 	mae:olhar(sam)
 	corte({alvo = cabMae, rel = mae, de = V3(2.5, 0.8, -11), dur = 1, f0 = 50, suave = 0.18})
-	mae:irPara({V3(12, 0, -600), V3(8, 0, -578)}, "correr")
+	-- ela vem do fundo pela lateral (longe do dragao) e para do lado do Sam
+	mae:irPara({V3(20, 0, -610), V3(17, 0, -575), V3(14, 0, -561)}, "correr")
 
 	legenda("Apontando (brava)")
 	mae:virarPara(sam)
@@ -401,33 +534,54 @@ local function roteiro()
 	task.wait(1.1)
 
 	legenda("Susto")
-	sam:olhar(mae) -- a cabeca vira primeiro...
+	sam:olhar(mae)
 	local paraMae = (mae.pos - sam.pos).Unit
 	corte({alvo = cabSam, de = paraMae * 7 + V3(0, 0.3, 0), para = paraMae * 4 + V3(0, 0.1, 0), dur = 0.5, f0 = 46, f1 = 34})
 	task.wait(0.25)
-	sam:virarPara(mae) -- ...e o corpo vai depois
+	sam:virarPara(mae)
 	task.wait(0.3)
 	tremida = 0.25
 	sam:acao("susto")
 	tremida = 0
 
-	legenda("Fugindo com o ovo (mae atras)")
-	-- os dois vao pro lado dos plots: o Sam na frente, a mae seguindo o mesmo caminho atras dele
-	local fuga = {V3(8, 0, -540), V3(12, 0, -500), V3(12, 0, -380)}
-	sam:olhar(nil)
-	task.spawn(function()
-		task.wait(0.45)
-		mae:olhar(sam)
-		mae:irPara({V3(6, 0, -556), fuga[1], fuga[2], V3(12, 0, -396)}, "correr")
+	legenda("O dragao acordou!")
+	-- a gritaria acorda o dragao: os dois olham pra ele
+	if Dragao.acordar then
+		sam:olhar(function() return Dragao.cabeca() end); mae:olhar(function() return Dragao.cabeca() end)
+		corte({alvo = function() return Dragao.cabeca() end, de = V3(9, 1.2, 6), para = V3(6.5, 0.8, 4.5), dur = 1.4, f0 = 50, f1 = 38})
+		task.wait(0.5)
+		Dragao.acordar()
+		tremida = 0.35; task.wait(0.5); tremida = 0
+		task.wait(0.6)
+	end
+
+	legenda("Fuga SUPER rapida")
+	-- ordem da corrida: Sam na frente, a mae atras dele e o dragao atras dos dois. Todo mundo vai pros plots.
+	sam:olhar(nil); mae:olhar(sam)
+	poeiraNoPe(sam); poeiraNoPe(mae)
+	rastro(sam, true); rastro(mae, true)
+	velocidade(true)
+	local fugaSam = {V3(8, 0, -530), V3(10, 0, -470), V3(10, 0, -160)}
+	task.delay(0.35, function() mae:irPara({V3(13, 0, -540), V3(13, 0, -470), V3(13, 0, -172)}, "turbo") end)
+	task.delay(2, function() if Dragao.correr then Dragao.correr({V3(-4, 0, -540), V3(3, 0, -480), V3(5, 0, -190)}, 35) end end)
+	-- 1) na frente do Sam olhando pra tras: ele, a mae e o dragao vindo
+	corte({alvo = cabSam, rel = sam, de = V3(3, 1.4, -16), para = V3(2.5, 1, -12), dur = 3, f0 = 62, f1 = 78, suave = 0.12})
+	tremida = 0.05
+	task.delay(3.4, function()
+		-- 2) de lado, baixinho: a velocidade passando
+		corte({alvo = function() return (sam:cabeca() + mae:cabeca()) / 2 end, rel = sam, de = V3(-16, -1.6, -3), para = V3(-14, -1.4, -6), dur = 3, f0 = 78, f1 = 86, suave = 0.15})
 	end)
-	-- camera na frente do Sam olhando pra tras: ele vindo e a mae atras dele
-	corte({alvo = cabSam, rel = sam, de = V3(3, 1.4, -15), para = V3(2.5, 1, -12), dur = 3, f0 = 56, f1 = 54, suave = 0.12})
-	task.delay(3.6, function()
-		-- camera baixa atras da mae, lente aberta: os dois correndo pelo corredor enorme
-		corte({alvo = cabMae, rel = mae, de = V3(-2.5, -1.8, 10), dur = 1, f0 = 74, suave = 0.1, mira = V3(0, 0, -40), miraRel = true})
+	task.delay(6.6, function()
+		-- 3) atras do dragao, lente aberta: o bicho enorme correndo atras dos dois pelo corredor gigante
+		if Dragao.model then
+			corte({alvo = function() return Dragao.pos + V3(0, 6, 0) end, rel = Dragao, de = V3(-5, 2.5, 22), dur = 1, f0 = 82, suave = 0.12, mira = V3(0, -2, -60), miraRel = true})
+		end
 	end)
-	sam:irPara(fuga, "correr")
-	task.wait(0.6)
+	sam:irPara(fugaSam, "turbo")
+	tremida = 0
+	velocidade(false)
+	task.wait(0.8)
+	rastro(sam, false); rastro(mae, false)
 	legenda(MODO == "teste" and "Fim do teste" or "")
 	print("[CENA] fim")
 end

@@ -531,6 +531,8 @@ function Anim:passo(dt)
 	local tronco = self.olT.a * 0.35
 	pose.Waist = (pose.Waist or ZERO) + v(self.olP.a * 0.2, tronco, 0)
 	pose.Neck = (pose.Neck or ZERO) + v(self.olP.a * 0.75, math.clamp(self.olN.a - tronco, -75, 75), 0)
+	-- ===== bem rapido (turbo): corpo mais deitado pra frente =====
+	if self.vel > 22 then pose.Root = (pose.Root or ZERO) + v(-math.clamp((self.vel - 22) * 0.6, 0, 7), 0, 0) end
 	-- ===== inclinacoes: acelerar/frear (frente/tras) e curva (pro lado de dentro) =====
 	pose.Root = (pose.Root or ZERO) + v(math.clamp(-self.acel * 0.9, -12, 12), 0, math.clamp(self.yawVel * self.vel * 0.35, -12, 12))
 

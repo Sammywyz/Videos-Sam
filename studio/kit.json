@@ -59,7 +59,7 @@
     {
       "onde": "Lighting",
       "prop": "Brightness",
-      "valor": 2.6
+      "valor": 2
     },
     {
       "onde": "Lighting",
@@ -74,12 +74,12 @@
     {
       "onde": "Lighting",
       "prop": "EnvironmentDiffuseScale",
-      "valor": 1
+      "valor": 0.8
     },
     {
       "onde": "Lighting",
       "prop": "EnvironmentSpecularScale",
-      "valor": 1
+      "valor": 0.4
     }
   ],
   "versaoPlugin": 3
