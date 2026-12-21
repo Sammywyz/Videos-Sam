@@ -81,8 +81,8 @@ local function erroHttp(msg)
 	end
 end
 
--- Baixa um arquivo do raw.githubusercontent.com (nao usa a API do GitHub, que tem limite de 60 por hora).
--- O "?t=" no fim faz o GitHub mandar a versao nova em vez da guardada no cache.
+-- Baixa um arquivo do raw.githubusercontent.com (nao usa a API do GitHub, que tem limite e recusou o PC do Sam).
+-- O raw guarda copia por ate 5 min: uma mudanca nova pode levar uns minutos pra chegar.
 local function baixar(repo, branch, caminho, marca)
 	local url = "https://raw.githubusercontent.com/" .. repo .. "/" .. branch .. "/" .. caminho .. "?t=" .. marca
 	local res, err = pedir(url, nil)
