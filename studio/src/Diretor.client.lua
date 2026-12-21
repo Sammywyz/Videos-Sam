@@ -6,9 +6,9 @@ local StarterGui = game:GetService("StarterGui")
 local Anim = require(RS:WaitForChild("Anim"))
 local V3 = Vector3.new
 
--- ovo carregado: em pe (ponta pra cima), abracado na frente do peito com os dois bracos.
--- ajuste fino aqui: ALTURA sobe/desce o ovo, AFASTAR tira ele mais pra frente do peito
-local OVO_ALTURA, OVO_AFASTAR = -0.35, 0.1
+-- ovo carregado: em pe (ponta pra cima), abracado na altura da barriga com os dois bracos.
+-- ajuste fino aqui: ALTURA sobe/desce o ovo (mais negativo = mais baixo), AFASTAR tira ele mais pra frente do corpo
+local OVO_ALTURA, OVO_AFASTAR = -1.0, 0.1
 local function carregarOvo(a, ovoM)
 	local c = ovoM.PrimaryPart
 	local t = a.model:FindFirstChild("UpperTorso") or a.model:FindFirstChild("Torso")
@@ -327,10 +327,8 @@ task.spawn(function()
 			if x.p.Name == "OlhoAberto" or x.p.Name == "Pupila" then x.p.Transparency = 0 end
 		end
 		if cab then
-			local bb = Instance.new("BillboardGui"); bb.Size = UDim2.fromScale(3, 3); bb.StudsOffset = V3(0, 5, 0); bb.Adornee = cab; bb.Parent = cab
-			local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = "!"; t.TextScaled = true
-			t.Font = Enum.Font.FredokaOne; t.TextColor3 = Color3.fromRGB(255, 60, 60); t.TextStrokeTransparency = 0; t.Parent = bb
-			task.delay(2.5, function() bb:Destroy() end)
+			-- o "!" entra na edicao (desenho do Sam), aqui so marca o momento
+			Anim.marca("Guardiao", "exclamacao.png")
 		end
 	end
 	function Dragao.correr(pontos, vel) Dragao.rota = pontos; Dragao.rotaI = 1; Dragao.velMax = vel or 36 end
@@ -492,6 +490,17 @@ do
 	end
 end
 
+-- ================= claquete =================
+-- tela branca por 2 quadros no comeco da cena: no video gravado, esse flash e o "0.0s" das marcas do Output
+local function claquete()
+	local g = Instance.new("ScreenGui"); g.Name = "Claquete"; g.IgnoreGuiInset = true; g.DisplayOrder = 100
+	local f = Instance.new("Frame"); f.Size = UDim2.fromScale(1, 1); f.BackgroundColor3 = Color3.new(1, 1, 1); f.BorderSizePixel = 0; f.Parent = g
+	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	Anim.claquete()
+	RunS.RenderStepped:Wait(); RunS.RenderStepped:Wait(); RunS.RenderStepped:Wait()
+	g:Destroy()
+end
+
 -- ================= roteiro =================
 local sam, mae = atores.Sam, atores.Mae
 local ovoM = workspace:WaitForChild("Mapa"):WaitForChild("OvoDourado")
@@ -508,7 +517,9 @@ local function roteiro()
 	mae:colocar(V3(20, 0, -660), mae:yawPara(V3(12, 0, -600)))
 	local cabSam = function() return sam:cabeca() end
 	local cabMae = function() return mae:cabeca() end
+	sam.marcar, mae.marcar = true, true -- so os principais anotam simbolos no Output
 	task.wait(0.8)
+	claquete()
 
 	legenda("Corredor dos biomas")
 	cam.FieldOfView = 70

@@ -19,4 +19,8 @@
 
 ## Expressões
 - Cabeça clássica: rosto desenhado por cima (feliz, susto, raiva, medo, triste, malandro, gritando, dormindo).
-- Cabeça especial (dinâmica, furry, máscara): emoção pelo corpo e símbolos em cima da cabeça (veia de irritado, gota, "!", "?", corações, nuvem). Atributo SemRosto força os símbolos.
+- Cabeça especial (dinâmica, furry, máscara): emoção pelo corpo.
+- Símbolos (irritado, gota, "!", corações, zzz...): NUNCA desenhados por código no jogo (ficam feios). São os desenhos do Sam, colocados na edição.
+  O kit pisca a tela branca no começo da cena (claquete) e anota no Output `[MARCA] 12.4s Sam irritado.png` pros principais.
+  Expressão → desenho: raiva=irritado, susto=exclamacao, gritando=susto_tracos, medo=gotas_suor, triste=linhas_tristeza, feliz=coracoes, dormindo=zzz.
+- Ovo carregado: em pé, abraçado na altura da barriga (não no peito/rosto).

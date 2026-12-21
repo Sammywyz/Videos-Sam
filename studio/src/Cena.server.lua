@@ -350,11 +350,7 @@ local function criatura(tipo, cf, pal, pai, s, nomeModelo)
 		relevos(VD, V(2.35, 5.4, 0.2), "x", 2.6, 3.6, 4); relevos(VD, V(-2.35, 5.4, 0.2), "x", 2.6, 3.6, 4)
 	end
 	m.PrimaryPart = corpoP
-	-- dormindo: "Zzz" em cima
-	local cab = m:FindFirstChild("Cabeca") or corpoP
-	local bb = Instance.new("BillboardGui"); bb.Name = "Zzz"; bb.Size = UDim2.fromScale(3 * s, 2 * s); bb.StudsOffset = Vector3.new(0, 3.5 * s, 0); bb.Adornee = cab; bb.Parent = cab
-	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "Zzz"; tl.TextScaled = true
-	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(255, 255, 255); tl.TextStrokeTransparency = 0; tl.Parent = bb
+	-- dormindo: sem "Zzz" escrito (o zzz desenhado do Sam entra na edicao). Olho fechado e respiracao ja mostram.
 	return m
 end
 -- qual criatura cuida dos ovos em cada bioma e as cores dela

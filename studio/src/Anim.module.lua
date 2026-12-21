@@ -265,7 +265,7 @@ clip("rir", {entra = 0.2, sai = 0.3, keys = {
 local POSTURAS = {
 	segurarOvo = {RightShoulder = v(42, 0, 6), RightElbow = v(88), RightWrist = v(5)},
 	-- ovo grande abracado na frente do peito com os dois bracos (firme na corrida: substitui o balanco dos bracos)
-	carregarOvo = {LeftShoulder = v(58, 0, 24), RightShoulder = v(58, 0, -24), LeftElbow = v(62), RightElbow = v(62), LeftWrist = v(-5), RightWrist = v(-5)},
+	carregarOvo = {LeftShoulder = v(30, 0, 22), RightShoulder = v(30, 0, -22), LeftElbow = v(50), RightElbow = v(50), LeftWrist = v(-8), RightWrist = v(-8)},
 	maoNaCintura = {LeftShoulder = v(-12, 0, -38), LeftElbow = v(100), RightShoulder = v(-12, 0, 38), RightElbow = v(100)},
 }
 
@@ -499,71 +499,41 @@ local function desenha(raiz, d)
 	elseif d.boca == "canto" then arco(raiz, 0.56, 0.7, 0.3, 0.13, true, -12)
 	elseif d.boca == "reta" then barra(raiz, 0.5, 0.74, 0.2, 0.035, 0) end
 end
--- ================= simbolos estilo anime em cima da cabeca (BillboardGui, sem imagem) =================
--- veia (irritado), gota (decepcao/vergonha), "!" (susto), "?" (confuso), coracoes, nuvem (triste)
-local function sDisco(pai, cx, cy, w, h, cor, rot)
-	local f = disco(pai, cx, cy, w, h, cor); f.Rotation = rot or 0; return f
-end
-local SIMBOLOS = {}
-SIMBOLOS["!"] = function(raiz)
-	local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = "!"; t.TextScaled = true
-	t.Font = Enum.Font.FredokaOne; t.TextColor3 = Color3.fromRGB(255, 70, 70); t.TextStrokeTransparency = 0; t.Parent = raiz
-end
-SIMBOLOS["?"] = function(raiz)
-	local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = "?"; t.TextScaled = true
-	t.Font = Enum.Font.FredokaOne; t.TextColor3 = Color3.fromRGB(255, 230, 80); t.TextStrokeTransparency = 0; t.Parent = raiz
-end
-SIMBOLOS.veia = function(raiz) -- a "cruz" vermelha de irritado: 4 arcos virados pra fora
-	local VERM = Color3.fromRGB(235, 40, 50)
-	for i, q in ipairs({{0.32, 0.32, 135}, {0.68, 0.32, 225}, {0.68, 0.68, 315}, {0.32, 0.68, 45}}) do
-		local caixa = Instance.new("Frame"); caixa.AnchorPoint = Vector2.new(0.5, 0.5); caixa.Position = UDim2.fromScale(q[1], q[2])
-		caixa.Size = UDim2.fromScale(0.4, 0.2); caixa.Rotation = q[3]; caixa.BackgroundTransparency = 1; caixa.ClipsDescendants = true; caixa.Parent = raiz
-		local c = Instance.new("Frame"); c.Size = UDim2.fromScale(1, 2); c.Position = UDim2.fromScale(0, -1); c.BackgroundTransparency = 1; c.Parent = caixa
-		local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.5, 0); uc.Parent = c
-		local st = Instance.new("UIStroke"); st.Thickness = 7; st.Color = VERM; st.Parent = c
-	end
-end
-SIMBOLOS.gota = function(raiz) -- gota azul de decepcao (canto da cabeca)
-	local AZUL = Color3.fromRGB(120, 200, 255)
-	sDisco(raiz, 0.7, 0.62, 0.34, 0.34, AZUL)
-	sDisco(raiz, 0.7, 0.46, 0.24, 0.24, AZUL, 45).Rotation = 45
-	local q = Instance.new("Frame"); q.AnchorPoint = Vector2.new(0.5, 0.5); q.Position = UDim2.fromScale(0.7, 0.47); q.Size = UDim2.fromScale(0.24, 0.24)
-	q.Rotation = 45; q.BackgroundColor3 = AZUL; q.BorderSizePixel = 0; q.Parent = raiz
-	sDisco(raiz, 0.64, 0.6, 0.08, 0.12, Color3.fromRGB(255, 255, 255))
-end
-SIMBOLOS.coracao = function(raiz) -- coracoezinhos
-	local ROSA = Color3.fromRGB(255, 90, 140)
-	for _, c in ipairs({{0.35, 0.55, 1}, {0.68, 0.35, 0.7}}) do
-		local x, y, e = c[1], c[2], c[3]
-		sDisco(raiz, x - 0.07 * e, y - 0.05 * e, 0.18 * e, 0.18 * e, ROSA)
-		sDisco(raiz, x + 0.07 * e, y - 0.05 * e, 0.18 * e, 0.18 * e, ROSA)
-		local q = Instance.new("Frame"); q.AnchorPoint = Vector2.new(0.5, 0.5); q.Position = UDim2.fromScale(x, y + 0.04 * e); q.Size = UDim2.fromScale(0.18 * e, 0.18 * e)
-		q.Rotation = 45; q.BackgroundColor3 = ROSA; q.BorderSizePixel = 0; q.Parent = raiz
-	end
-end
-SIMBOLOS.nuvem = function(raiz) -- nuvem preta de tristeza com chuvinha
-	local CINZA = Color3.fromRGB(60, 60, 70)
-	sDisco(raiz, 0.35, 0.42, 0.34, 0.3, CINZA); sDisco(raiz, 0.58, 0.36, 0.38, 0.36, CINZA); sDisco(raiz, 0.72, 0.46, 0.28, 0.26, CINZA)
-	local base = Instance.new("Frame"); base.AnchorPoint = Vector2.new(0.5, 0.5); base.Position = UDim2.fromScale(0.53, 0.5); base.Size = UDim2.fromScale(0.5, 0.16)
-	base.BackgroundColor3 = CINZA; base.BorderSizePixel = 0; base.Parent = raiz
-	for i = 0, 2 do barra(raiz, 0.4 + i * 0.14, 0.72, 0.03, 0.16, 15).BackgroundColor3 = Color3.fromRGB(120, 190, 255) end
-end
--- qual simbolo combina com cada expressao (usado em quem tem cabeca especial e nao mostra o rosto)
-local SIMBOLO_DA_EXPRESSAO = {raiva = "veia", susto = "!", medo = "gota", triste = "nuvem", feliz = "coracao", gritando = "!", malandro = nil, dormindo = nil}
+-- ================= simbolos estilo anime (os desenhos do Sam) =================
+-- Os simbolos NAO sao desenhados no jogo: ficam feios feitos por codigo. O kit so anota no Output o momento,
+-- o personagem e o desenho (arquivo da pasta simbolos/ do projeto), e o desenho entra na edicao do video.
+-- Ex.: [MARCA] 12.4s Sam irritado.png
+-- Se um dia os desenhos forem enviados pro Roblox, ponha o id em IMAGEM_SIMBOLO (ex.: irritado = 1234567) que ele
+-- aparece em cima da cabeca no jogo tambem.
+local IMAGEM_SIMBOLO = {}
+local SIMBOLO_DA_EXPRESSAO = {raiva = "irritado", susto = "exclamacao", gritando = "susto_tracos", medo = "gotas_suor",
+	triste = "linhas_tristeza", feliz = "coracoes", dormindo = "zzz", malandro = nil}
+Anim.SIMBOLO_DA_EXPRESSAO = SIMBOLO_DA_EXPRESSAO
 
--- mostra um simbolo em cima da cabeca por "dur" segundos (nil = ate trocar)
+-- relogio da cena: o Diretor chama Anim.claquete() no comeco (tela pisca branco). As marcas contam a partir dali.
+local inicioCena = nil
+function Anim.claquete()
+	inicioCena = os.clock()
+	print("[MARCA] 0.0s CLAQUETE (tela branca: alinhe o video aqui)")
+end
+function Anim.marca(quem, texto)
+	if not inicioCena then return end
+	print(string.format("[MARCA] %.1fs %s %s", os.clock() - inicioCena, quem, texto))
+end
+
+-- marca um simbolo pra edicao (so de quem tem .marcar = true, os principais da cena)
 function Anim:simbolo(nome, dur)
-	local cab = self.cab
-	if not cab then return end
 	if self.guiSimbolo then self.guiSimbolo:Destroy(); self.guiSimbolo = nil end
-	local f = nome and SIMBOLOS[nome]
-	if not f then return end
+	if not nome then return end
+	if self.marcar then Anim.marca(self.nome or self.model.Name, nome .. ".png") end
+	local id = IMAGEM_SIMBOLO[nome]
+	local cab = self.cab
+	if not (id and cab) then return end
 	local bb = Instance.new("BillboardGui"); bb.Name = "Simbolo"; bb.Size = UDim2.fromScale(2.2, 2.2); bb.StudsOffset = Vector3.new(1.1, 2.2, 0)
 	bb.Adornee = cab; bb.LightInfluence = 0; bb.Parent = cab
-	local raiz = Instance.new("Frame"); raiz.Size = UDim2.fromScale(1, 1); raiz.BackgroundTransparency = 1; raiz.Parent = bb
-	f(raiz)
+	local img = Instance.new("ImageLabel"); img.Size = UDim2.fromScale(1, 1); img.BackgroundTransparency = 1
+	img.Image = "rbxassetid://" .. tostring(id); img.Parent = bb
 	self.guiSimbolo = bb
-	-- aparece com um "pop" e balanca de leve
 	local t0 = os.clock()
 	task.spawn(function()
 		while bb.Parent do
@@ -571,7 +541,6 @@ function Anim:simbolo(nome, dur)
 			local e = math.min(1, t / 0.18)
 			local pop = e < 1 and (0.4 + 0.8 * e) or (1 + 0.06 * math.sin(t * 9))
 			bb.Size = UDim2.fromScale(2.2 * pop, 2.2 * pop)
-			bb.StudsOffset = Vector3.new(1.1, 2.2 + 0.1 * math.sin(t * 5), 0)
 			if dur and t > dur then bb:Destroy(); break end
 			RunS.RenderStepped:Wait()
 		end
@@ -601,6 +570,9 @@ function Anim:expressao(nome)
 		if sim then self:simbolo(sim, 2.5) elseif nome == "normal" then self:simbolo(nil) end
 		return
 	end
+	-- cabeca classica: o rosto desenhado aparece, e a marca vai pro Output tambem (pra por o simbolo na edicao)
+	local sim = SIMBOLO_DA_EXPRESSAO[nome]
+	if sim and self.marcar then Anim.marca(self.nome or self.model.Name, sim .. ".png") end
 	-- cabeca classica
 	local face = cab:FindFirstChild("face")
 	if not self.faceOrig and face and face:IsA("Decal") then self.faceOrig = face.Transparency end

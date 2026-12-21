@@ -1,0 +1,2521 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX6"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties></Item>
+<Item class="Players" referent="RBX7"><Properties><string name="Name">Players</string><bool name="CharacterAutoLoads">false</bool></Properties></Item>
+<Item class="Lighting" referent="RBX8"><Properties><string name="Name">Lighting</string><float name="ClockTime">14</float><token name="Technology">3</token><bool name="GlobalShadows">true</bool><float name="Brightness">3</float></Properties></Item>
+<Item class="HttpService" referent="RBX9"><Properties><string name="Name">HttpService</string><bool name="HttpEnabled">true</bool></Properties></Item>
+<Item class="ServerScriptService" referent="RBX10"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX1"><Properties><string name="Name">Cena</string><ProtectedString name="Source"><![CDATA[-- Cena (servidor): monta o mapa estilo Steal an Egg e cria os atores (avatares R15 com a raiz ancorada).
+-- Quem anima e o LocalScript "Diretor" com o modulo "Anim" (animacoes feitas por codigo).
+-- MODO: "teste" (teste de animacoes com legenda), "cena" (mesma cena sem legenda) ou "tour" (passeio pelo mapa).
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+Players.CharacterAutoLoads = false
+local MODO = "teste"
+math.randomseed(42) -- mapa igual toda vez
+
+local SAM_ID = 43339727
+
+-- ===== mapa no estilo Steal an Egg: retangulo dos plots + corredor reto de biomas =====
+local mapa = Instance.new("Folder"); mapa.Name = "Mapa"; mapa.Parent = workspace
+local STUD = Enum.SurfaceType.Studs
+local function part(nome, tam, pos, cor, mat, forma, pai)
+	local p = Instance.new("Part"); p.Name = nome; p.Anchored = true; p.Size = tam; p.CFrame = pos
+	p.Color = cor; p.Material = mat or Enum.Material.Plastic
+	if forma then p.Shape = forma end
+	for _, f in ipairs({"TopSurface","BottomSurface","LeftSurface","RightSurface","FrontSurface","BackSurface"}) do p[f] = STUD end
+	p.Parent = pai or mapa; return p
+end
+local function rgb(r,g,b) return Color3.fromRGB(r,g,b) end
+-- ===== ovo de verdade: corpo oval + pintas (basico), secreto e divino =====
+local function ovo(pos, cor, tipo, pai, tam)
+	tipo = tipo or "basico"; tam = tam or 1
+	local m = Instance.new("Model"); m.Name = "Ovo_" .. tipo; m.Parent = pai or mapa
+	local a, b = 1.25 * tam, 1.65 * tam
+	local corpo = Instance.new("Part"); corpo.Name = "Corpo"; corpo.Anchored = true; corpo.CanCollide = false
+	corpo.Size = Vector3.new(2 * a, 2 * b, 2 * a); corpo.CFrame = CFrame.new(pos + Vector3.new(0, b, 0))
+	corpo.Material = Enum.Material.SmoothPlastic; corpo.Color = cor; corpo.TopSurface = Enum.SurfaceType.Smooth; corpo.BottomSurface = Enum.SurfaceType.Smooth
+	local mesh = Instance.new("SpecialMesh"); mesh.MeshType = Enum.MeshType.Sphere; mesh.Parent = corpo
+	corpo.Parent = m; m.PrimaryPart = corpo
+	local corPinta, matPinta = Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic
+	if tipo == "secreto" then corpo.Color = Color3.fromRGB(45, 20, 75); corPinta = cor; matPinta = Enum.Material.Neon
+	elseif tipo == "divino" then corpo.Material = Enum.Material.SmoothPlastic; corpo.Reflectance = 0.2; corPinta = Color3.fromRGB(255, 250, 225); matPinta = Enum.Material.SmoothPlastic end
+	local pintas = { {0.4, 0.6}, {1.2, 2.2}, {1.5, 4.0}, {2.1, 1.0}, {2.0, 3.2}, {0.9, 5.2}, {2.5, 5.0}, {1.7, 0.1} }
+	if tipo == "secreto" then pintas = {} end -- o secreto ganha espinhos, olhos e rachaduras (abaixo)
+	for _, pp in ipairs(pintas) do
+		local phi, th = pp[1], pp[2]
+		local n = Vector3.new(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
+		local p = corpo.Position + Vector3.new(n.X * a, n.Y * b, n.Z * a) * 0.97
+		local sp = Instance.new("Part"); sp.Name = "Pinta"; sp.Anchored = true; sp.CanCollide = false
+		sp.Size = Vector3.new(0.75 * tam, 0.75 * tam, 0.2); sp.CFrame = CFrame.lookAt(p, p + Vector3.new(n.X / a, n.Y / b, n.Z / a))
+		sp.Color = corPinta; sp.Material = matPinta
+		local sm = Instance.new("SpecialMesh"); sm.MeshType = Enum.MeshType.Sphere; sm.Parent = sp
+		sp.Parent = m
+		local w = Instance.new("WeldConstraint"); w.Part0 = corpo; w.Part1 = sp; w.Parent = sp
+	end
+	if tipo == "secreto" then
+		local ROXO = Color3.fromRGB(200, 90, 255)
+		local function naCasca(phi, th, dentro)
+			local n = Vector3.new(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
+			return corpo.Position + Vector3.new(n.X * a, n.Y * b, n.Z * a) * (dentro or 0.98), Vector3.new(n.X / a, n.Y / b, n.Z / a).Unit
+		end
+		local function grudado(p) p.Anchored = true; p.CanCollide = false; p.Parent = m; local w = Instance.new("WeldConstraint"); w.Part0 = corpo; w.Part1 = p; w.Parent = p end
+		-- espinhos pretos (mais no topo), fininhos e pontudos
+		for i = 0, 13 do
+			local phi = (i < 6) and 0.35 + (i % 2) * 0.25 or 0.9 + (i % 3) * 0.45
+			local pos, n = naCasca(phi, i * 2.4)
+			local e = Instance.new("WedgePart"); e.Name = "Espinho"; e.Size = Vector3.new(0.3, 1.3, 0.6) * tam; e.Color = Color3.fromRGB(15, 10, 20)
+			e.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.new(0, 0.55 * tam, 0)
+			grudado(e)
+		end
+		-- olhos roxos (um grande na frente) e rachaduras
+		for i, o in ipairs({{1.55, 4.71, 1}, {1.0, 3.9, 0.6}, {1.1, 5.6, 0.55}, {2.1, 4.3, 0.5}}) do
+			local pos, n = naCasca(o[1], o[2], 1.0)
+			local ol = Instance.new("Part"); ol.Name = "Olho"; ol.Size = Vector3.new(0.9, 1.2, 0.2) * tam * o[3]; ol.Material = Enum.Material.Neon; ol.Color = ROXO
+			ol.CFrame = CFrame.lookAt(pos, pos + n)
+			local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = ol
+			grudado(ol)
+			local pu = Instance.new("Part"); pu.Name = "Pupila"; pu.Size = Vector3.new(0.18, 0.8, 0.22) * tam * o[3]; pu.Color = Color3.fromRGB(20, 5, 30)
+			pu.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.new(0, 0, -0.05 * tam)
+			grudado(pu)
+		end
+		for i = 0, 5 do
+			local pos, n = naCasca(1.9 + (i % 2) * 0.15, 4.3 + i * 0.16, 1.0)
+			local r = Instance.new("Part"); r.Name = "Rachadura"; r.Size = Vector3.new(0.12, 0.55, 0.08) * tam; r.Material = Enum.Material.Neon; r.Color = ROXO
+			r.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.Angles(0, 0, math.rad((i % 2 == 0) and 40 or -40))
+			grudado(r)
+		end
+		local l = Instance.new("PointLight"); l.Color = ROXO; l.Range = 8; l.Brightness = 0.8; l.Shadows = false; l.Parent = corpo
+	elseif tipo == "divino" then
+		local l = Instance.new("PointLight"); l.Color = cor; l.Range = 9; l.Brightness = 1; l.Shadows = false; l.Parent = corpo
+		local sk = Instance.new("Sparkles"); sk.SparkleColor = Color3.fromRGB(255, 240, 170); sk.Parent = corpo
+		-- aureola
+		local h = Instance.new("Part"); h.Name = "Aureola"; h.Anchored = true; h.CanCollide = false; h.Material = Enum.Material.Neon
+		h.Color = Color3.fromRGB(255, 230, 120); h.Size = Vector3.new(0.3, 2.4 * tam, 2.4 * tam)
+		h.Shape = Enum.PartType.Cylinder; h.CFrame = CFrame.new(corpo.Position + Vector3.new(0, b + 0.8 * tam, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		h.Transparency = 0.45; h.Parent = m
+		local w = Instance.new("WeldConstraint"); w.Part0 = corpo; w.Part1 = h; w.Parent = h
+	end
+	return m, corpo
+end
+local T = 8
+local ALT = 40
+local TERRA1, TERRA2 = rgb(150, 95, 45), rgb(125, 78, 36)
+
+-- chao xadrez numa area (x0..x1, z0..z1)
+local function chao(x0, x1, z0, z1, c1, c2, pai)
+	for x = x0, x1 - T, T do
+		for z = z0, z1 - T, T do
+			local par = ((x - x0) / T + (z - z0) / T) % 2 == 0
+			part("Chao", Vector3.new(T, 1, T), CFrame.new(x + T/2, -0.5, z + T/2), par and c1 or c2, nil, nil, pai)
+		end
+	end
+end
+-- parede de terra quadriculada com grama em cima, de (x0,z0) ate (x1,z1) em linha reta
+local function parede(x0, z0, x1, z1, pai, c1, c2)
+	c1 = c1 or TERRA1; c2 = c2 or TERRA2
+	local dx, dz = x1 - x0, z1 - z0
+	local n = math.max(math.abs(dx), math.abs(dz)) / T
+	for i = 0, n - 1 do
+		local x = x0 + (dx / n) * (i + 0.5); local z = z0 + (dz / n) * (i + 0.5)
+		for iy = 0, ALT / T - 1 do
+			part("Terra", Vector3.new(T, T, T), CFrame.new(x, T/2 + iy*T, z), ((i + iy) % 2 == 0) and c1 or c2, nil, nil, pai)
+		end
+		part("GramaTopo", Vector3.new(T, 2, T), CFrame.new(x, ALT + 1, z), rgb(60, 200, 50), nil, nil, pai)
+	end
+end
+
+-- ---------- RETANGULO DOS PLOTS: x -104..104, z 0..88 ----------
+local area = Instance.new("Folder", mapa); area.Name = "AreaPlots"
+local RX, RZ = 104, 88
+local CORR = 40 -- meia largura do corredor (x -40..40)
+chao(-RX, RX, 0, RZ, rgb(40, 170, 40), rgb(30, 150, 30), area)
+parede(-RX - T/2, RZ + T/2, RX + T/2, RZ + T/2, area)          -- fundo
+parede(-RX - T/2, -T/2, -RX - T/2, RZ + T/2, area)             -- esquerda
+parede(RX + T/2, -T/2, RX + T/2, RZ + T/2, area)               -- direita
+parede(-RX - T/2, -T/2, -CORR - T/2, -T/2, area)               -- frente esquerda (abre pro corredor)
+parede(CORR + T/2, -T/2, RX + T/2, -T/2, area)                 -- frente direita
+
+local MADEIRA, MADEIRA2 = rgb(115, 45, 20), rgb(140, 60, 28)
+local coresOvo = {rgb(160,110,230), rgb(90,200,220), rgb(240,90,90), rgb(120,220,120), rgb(255,170,210), rgb(255,140,40)}
+local function cerca(pa, pb, m)
+	local len = (pb - pa).Magnitude; local meio = (pa + pb) / 2
+	local cf = CFrame.lookAt(meio, pb)
+	for _, y in ipairs({1.6, 3.2}) do part("Tabua", Vector3.new(0.6, 0.6, len), cf + Vector3.new(0, y, 0), MADEIRA2, nil, nil, m) end
+	local n = math.max(1, math.floor(len / 6))
+	for i = 0, n do part("Poste", Vector3.new(1, 4.4, 1), CFrame.new(pa:Lerp(pb, i / n) + Vector3.new(0, 2.2, 0)), MADEIRA, nil, nil, m) end
+end
+local function placa(pos, rot, texto, m, semPoste)
+	local p = part("Placa", Vector3.new(10, 3, 0.5), CFrame.new(pos) * CFrame.Angles(0, rot, 0), rgb(240, 240, 240), Enum.Material.SmoothPlastic, nil, m)
+	if not semPoste then part("PostePlaca", Vector3.new(0.8, pos.Y, 0.8), CFrame.new(pos.X, pos.Y / 2, pos.Z) * CFrame.Angles(0, rot, 0) * CFrame.new(-4, 0, 0), MADEIRA, nil, nil, m) end
+	for _, face in ipairs({Enum.NormalId.Front, Enum.NormalId.Back}) do
+		local sg = Instance.new("SurfaceGui"); sg.Face = face; sg.Parent = p
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; sg.PixelsPerStud = 40
+		local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1
+		tl.Text = texto; tl.TextScaled = true; tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(30, 30, 30); tl.Parent = sg
+	end
+	return p
+end
+-- filhote acordado (de bloco, pequeno) com quanto ele rende por segundo em cima
+local function filhote(pos, cor, rot, renda, pai)
+	local m = Instance.new("Model"); m.Name = "Filhote"; m.Parent = pai
+	local cf = CFrame.new(pos) * CFrame.Angles(0, rot, 0)
+	part("Corpo", Vector3.new(2, 1.6, 2.6), cf * CFrame.new(0, 1.1, 0), cor, nil, nil, m)
+	local cab = part("Cabeca", Vector3.new(1.8, 1.7, 1.6), cf * CFrame.new(0, 2.1, -1.6), cor, nil, nil, m)
+	for _, sx in ipairs({-0.45, 0.45}) do
+		part("Olho", Vector3.new(0.42, 0.5, 0.1), cf * CFrame.new(sx, 2.3, -2.42), rgb(255, 255, 255), Enum.Material.SmoothPlastic, nil, m)
+		part("Pupila", Vector3.new(0.22, 0.3, 0.1), cf * CFrame.new(sx, 2.25, -2.48), rgb(20, 20, 20), Enum.Material.SmoothPlastic, nil, m)
+		part("Orelha", Vector3.new(0.4, 0.6, 0.4), cf * CFrame.new(sx * 1.4, 3.1, -1.4), cor, nil, nil, m)
+	end
+	for _, q in ipairs({{-0.6, -0.8}, {0.6, -0.8}, {-0.6, 0.8}, {0.6, 0.8}}) do part("Pata", Vector3.new(0.6, 0.4, 0.7), cf * CFrame.new(q[1], 0.2, q[2]), cor, nil, nil, m) end
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.fromScale(4, 1.2); bb.StudsOffset = Vector3.new(0, 2.2, 0); bb.Adornee = cab; bb.Parent = m
+	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "+$" .. renda .. "/s"; tl.TextScaled = true
+	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(90, 255, 90); tl.TextStrokeTransparency = 0; tl.Parent = bb
+	return m
+end
+-- plot: retangulo cercado com abertura virada pro centro do retangulo
+local function plot(cx, cz, w, d, abre, dono, idx)
+	local m = Instance.new("Model"); m.Name = "Plot_" .. dono; m.Parent = area
+	local x0, x1, z0, z1 = cx - w/2, cx + w/2, cz - d/2, cz + d/2
+	local V = Vector3.new
+	local lados = {
+		norte = {V(x0, 0, z1), V(x1, 0, z1)}, sul = {V(x0, 0, z0), V(x1, 0, z0)},
+		oeste = {V(x0, 0, z0), V(x0, 0, z1)}, leste = {V(x1, 0, z0), V(x1, 0, z1)},
+	}
+	for nome, l in pairs(lados) do
+		if nome == abre then
+			local a, b = l[1], l[2]; local meio = (a + b) / 2; local dir = (b - a).Unit
+			cerca(a, meio - dir * 5, m); cerca(meio + dir * 5, b, m)
+			placa(meio + V(0, 7, 0) + (dir * 9), (nome == "norte" or nome == "sul") and 0 or math.rad(90), dono, m)
+		else
+			cerca(l[1], l[2], m)
+		end
+	end
+	for k = 1, 2 + (idx % 2) do
+		ovo(Vector3.new(cx + math.random(-w/2 + 4, w/2 - 4), 0, cz + math.random(-d/2 + 4, d/2 - 4)), coresOvo[(idx + k) % #coresOvo + 1], "basico", m)
+	end
+	-- ovos que ja chocaram: filhotes gerando dinheiro ate virar adulto
+	for k = 1, 2 do
+		filhote(Vector3.new(cx + math.random(-w/2 + 5, w/2 - 5), 0, cz + math.random(-d/2 + 5, d/2 - 5)),
+			coresOvo[(idx + k + 2) % #coresOvo + 1]:Lerp(rgb(255, 255, 255), 0.25), math.rad(math.random(0, 359)), 5 * (idx + k), m)
+	end
+	return m
+end
+local nomes = {"Lipe_Turbo","Kaua_Brabo07","Gu_Gamer","Lia_Fofinha","Enzo_Rapidinho","Theo_Pro","Vitao_XD","Nico_Ovo","Bia_Kawaii"}
+-- 5 plots no fundo (abertos pro sul) e 2 em cada lado da frente (abertos pro centro)
+for i = 0, 4 do plot(-80 + i * 40, 68, 32, 30, "sul", nomes[i + 1], i + 1) end
+plot(-82, 22, 34, 30, "leste", nomes[6], 6)
+plot(82, 22, 34, 30, "oeste", nomes[7], 7)
+-- barraca "Sell Eggs" no canto: lado esquerdo da entrada do corredor, encostada na parede da frente
+local barraca = Instance.new("Model", area); barraca.Name = "SellEggs"
+local BX, BZ = -54, 7
+part("Balcao", Vector3.new(14, 4, 5), CFrame.new(BX, 2, BZ), rgb(200, 60, 60), nil, nil, barraca)
+part("Toldo", Vector3.new(16, 1, 8), CFrame.new(BX, 9, BZ), rgb(255, 255, 255), nil, nil, barraca)
+for _, sx in ipairs({-7, 7}) do part("Pilar", Vector3.new(0.8, 9, 0.8), CFrame.new(BX + sx, 4.5, BZ - 2), MADEIRA, nil, nil, barraca) end
+local pl = placa(Vector3.new(BX, 13, BZ), 0, "SELL EGGS", barraca, true); pl.Size = Vector3.new(14, 4, 0.5)
+-- ---------- CORREDOR DOS BIOMAS: x -40..40, z 0 ate -1080 (bem comprido) ----------
+local corredor = Instance.new("Folder", mapa); corredor.Name = "CorredorBiomas"
+local biomas = { -- nome, chao1, chao2, parede1, parede2, cor do ovo, material do ovo
+	{"Floresta", rgb(40,140,40), rgb(30,120,30), TERRA1, TERRA2, rgb(120,220,120)},
+	{"Praia", rgb(240,220,150), rgb(225,205,135), rgb(230,210,150), rgb(210,190,130), rgb(90,200,220)},
+	{"Deserto", rgb(225,190,110), rgb(210,175,95), rgb(200,150,80), rgb(180,130,65), rgb(255,160,60)},
+	{"Savana", rgb(190,170,70), rgb(170,150,60), TERRA1, TERRA2, rgb(255,210,90)},
+	{"Neve", rgb(222,230,244), rgb(204,215,234), rgb(190,205,228), rgb(172,190,218), rgb(140,200,255)},
+	{"Pantano", rgb(70,90,50), rgb(55,75,40), rgb(80,70,45), rgb(65,55,35), rgb(150,200,80)},
+	{"Vulcao", rgb(60,45,40), rgb(45,35,30), rgb(70,40,30), rgb(50,30,25), rgb(255,80,30)},
+	{"Cristal", rgb(150,220,240), rgb(120,200,230), rgb(110,160,220), rgb(90,140,200), rgb(120,255,255)},
+	{"Cosmico", rgb(40,20,70), rgb(25,10,50), rgb(50,25,90), rgb(30,15,60), rgb(210,120,255)},
+}
+local SEG = 120
+-- ===== CRIATURAS no estilo do jogo (referencias do Sam): blocos com studs, olhos que brilham =====
+-- tipos: galinha, touro (chifres de fogo), golem (cubo de pedra com rachaduras que brilham), crocodilo (em pe)
+-- pal = {corpo, detalhe, olho, extra}. A frente da criatura e -Z. s = escala.
+local function criatura(tipo, cf, pal, pai, s, nomeModelo)
+	s = s or 1
+	local m = Instance.new("Model"); m.Name = nomeModelo or ("Criatura_" .. tipo); m.Parent = pai or mapa
+	local R = CFrame.Angles
+	local function peca(nome, tam, rel, cor, classe, mat)
+		local p = Instance.new(classe or "Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false
+		p.Size = tam * s
+		local pos = rel.Position * s
+		p.CFrame = cf * (CFrame.new(pos) * (rel - rel.Position))
+		p.Color = cor; p.Material = mat or Enum.Material.Plastic
+		if (mat or Enum.Material.Plastic) == Enum.Material.Plastic then
+			for _, f in ipairs({"TopSurface","BottomSurface","LeftSurface","RightSurface","FrontSurface","BackSurface"}) do p[f] = STUD end
+		else
+			p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		end
+		p.Parent = m; return p
+	end
+	local function neon(nome, tam, rel, cor, classe)
+		local p = peca(nome, tam, rel, cor, classe, Enum.Material.Neon); return p
+	end
+	-- quadradinhos em relevo (como nas referencias) numa face: centro, normal (eixo), quantidade
+	local function relevos(cor, centro, eixo, larg, alt, n)
+		for i = 1, n do
+			local u, v = (math.random() - 0.5) * larg, (math.random() - 0.5) * alt
+			local off
+			if eixo == "x" then off = Vector3.new(0, v, u) elseif eixo == "z" then off = Vector3.new(u, v, 0) else off = Vector3.new(u, 0, v) end
+			local t = eixo == "x" and Vector3.new(0.2, 0.7, 0.7) or (eixo == "z" and Vector3.new(0.7, 0.7, 0.2) or Vector3.new(0.7, 0.2, 0.7))
+			peca("Relevo", t, CFrame.new(centro + off), cor)
+		end
+	end
+	local C = CFrame.new
+	local V = Vector3.new
+	local corpoP
+	if tipo == "galinha" then
+		local B, VERM, LAR = pal[1], rgb(220, 30, 30), rgb(245, 170, 60)
+		corpoP = peca("Corpo", V(4, 3.4, 4.6), C(0, 3.2, 0.4), B)
+		peca("Cabeca", V(2.8, 3, 2.6), C(0, 5.6, -1.6), B)
+		for i, z in ipairs({-2.3, -1.6, -0.9}) do peca("Crista", V(0.8, 0.8, 0.8), C(0, (i == 2) and 7.6 or 7.3, z), VERM) end
+		peca("Bico", V(1.6, 1.1, 1.2), C(0, 5.2, -3.3), LAR); peca("BicoBaixo", V(1.2, 0.5, 0.9), C(0, 4.5, -3.2), LAR)
+		peca("Barbela", V(0.6, 0.9, 0.4), C(0, 3.9, -3.0), VERM)
+		for _, sx in ipairs({-1, 1}) do
+			peca("OlhoAberto", V(0.6, 0.9, 0.1), C(sx * 0.9, 6.1, -2.92), rgb(15, 15, 15), nil, Enum.Material.SmoothPlastic).Transparency = 1
+			peca("OlhoFechado", V(0.7, 0.15, 0.1), C(sx * 0.9, 6.0, -2.92), rgb(15, 15, 15), nil, Enum.Material.SmoothPlastic)
+			peca("Asa", V(0.5, 2.2, 3.2), C(sx * 2.2, 3.4, 0.6), B)
+			peca("Perna", V(0.4, 1.6, 0.4), C(sx * 0.9, 0.8, 0.4), LAR)
+			peca("Pe", V(1, 0.25, 1.2), C(sx * 0.9, 0.12, 0), LAR)
+		end
+		peca("Rabo", V(2.4, 1.8, 1.4), C(0, 4.8, 2.9) * R(math.rad(25), 0, 0), B)
+		relevos(B, V(2.05, 3.2, 0.4), "x", 3.6, 2.6, 4); relevos(B, V(-2.05, 3.2, 0.4), "x", 3.6, 2.6, 4)
+	elseif tipo == "touro" then
+		local P, BEGE, FOGO = pal[1], pal[2], pal[3]
+		corpoP = peca("Corpo", V(7, 5, 9), C(0, 4.4, 0.8), P)
+		peca("Corcunda", V(6, 2.2, 4), C(0, 7.4, -1.2), P)
+		peca("Peito", V(5, 3.4, 2.2), C(0, 3.8, -3.6), BEGE)
+		peca("Cabeca", V(3.8, 3.4, 3.4), C(0, 5.8, -5.2), P)
+		peca("Focinho", V(2.8, 1.8, 1.6), C(0, 4.6, -7.0), BEGE)
+		local arg = peca("Argola", V(0.25, 1.4, 1.4), C(0, 3.6, -7.85) * R(0, math.rad(90), 0), rgb(240, 180, 40), nil, Enum.Material.Metal)
+		arg.Shape = Enum.PartType.Cylinder; arg.Transparency = 0
+		for _, sx in ipairs({-1, 1}) do
+			peca("OlhoFechado", V(1, 0.2, 0.15), C(sx * 0.95, 6.3, -6.93) * R(0, 0, sx * math.rad(-15)), rgb(25, 25, 25), nil, Enum.Material.SmoothPlastic)
+			neon("OlhoAberto", V(1, 0.55, 0.15), C(sx * 0.95, 6.3, -6.93) * R(0, 0, sx * math.rad(-20)), FOGO).Transparency = 1
+			peca("Orelha", V(1.4, 0.6, 0.8), C(sx * 2.4, 6.6, -5), BEGE)
+			peca("ChifreBase", V(2.2, 1.2, 1.2), C(sx * 2.8, 7.5, -5) * R(0, 0, sx * math.rad(20)), BEGE)
+			peca("ChifrePonta", V(1, 2.6, 1), C(sx * 3.9, 9.1, -5) * R(0, 0, sx * math.rad(-12)), BEGE)
+			local fogo = neon("Fogo", V(1, 1.8, 1), C(sx * 4.1, 11.1, -5) * R(math.rad(10), math.rad(30), sx * math.rad(-20)), FOGO, "WedgePart")
+			local l = Instance.new("PointLight"); l.Color = FOGO; l.Range = 9; l.Brightness = 1; l.Shadows = false; l.Parent = fogo
+			for _, z in ipairs({-2.6, 4.2}) do
+				peca("Perna", V(2, 3.2, 2), C(sx * 2.6, 2.1, z), P)
+				peca("Casco", V(2.4, 1.1, 2.4), C(sx * 2.6, 0.55, z), rgb(170, 165, 160))
+			end
+		end
+		for i = 0, 3 do peca("Espinho", V(0.6, 1.6, 1.4), C(0, 9, -2.6 + i * 1.2), P, "WedgePart") end
+		relevos(P, V(3.55, 4.6, 1), "x", 7, 3.6, 7); relevos(P, V(-3.55, 4.6, 1), "x", 7, 3.6, 7)
+	elseif tipo == "golem" then
+		local PEDRA, BRILHO = pal[1], pal[3]
+		corpoP = peca("Cabeca", V(8, 8, 8), C(0, 4.2, 0), PEDRA, nil, Enum.Material.Slate)
+		peca("Topo", V(6.4, 1.4, 6.4), C(0, 8.9, 0), PEDRA, nil, Enum.Material.Slate)
+		for i, c in ipairs({{-1.2, 0.3, 10}, {0.4, -0.5, -12}, {1.4, 0.9, 18}, {-0.2, 1.4, -6}}) do
+			local cr = neon("Cristal", V(0.8, 2.6 + i * 0.5, 0.8), C(c[1], 10.6 + i * 0.2, c[2]) * R(math.rad(c[3]), 0, math.rad(-c[3] * 0.6)), BRILHO)
+			cr.Transparency = 0.15
+		end
+		for _, sx in ipairs({-1, 1}) do
+			peca("Chifre", V(1.7, 1.7, 1.7), C(sx * 3.4, 9.9, 0.8), PEDRA, nil, Enum.Material.Slate)
+			peca("Chifre", V(1.2, 1.7, 1.2), C(sx * 3.6, 11.5, 0.8), PEDRA, nil, Enum.Material.Slate)
+			neon("ChifrePonta", V(0.6, 1.6, 0.6), C(sx * 3.7, 13, 0.8), BRILHO)
+			peca("Sobrancelha", V(2.3, 0.7, 0.6), C(sx * 1.7, 6.8, -4.05) * R(0, 0, sx * math.rad(-14)), PEDRA, nil, Enum.Material.Slate)
+			peca("OlhoFechado", V(1.6, 0.25, 0.2), C(sx * 1.7, 5.7, -4.05), rgb(25, 28, 38), nil, Enum.Material.SmoothPlastic)
+			neon("OlhoAberto", V(1.6, 0.9, 0.2), C(sx * 1.7, 5.8, -4.08), BRILHO).Transparency = 1
+		end
+		peca("Nariz", V(2.4, 2.2, 0.9), C(-1.1, 3.4, -4.4) * R(0, 0, math.rad(12)), PEDRA, nil, Enum.Material.Slate)
+		for _, r in ipairs({{1.9, 3.0, -4.3, 1.3}, {2.6, 1.2, -4.2, 1}, {-3.0, 6.2, -4.2, 0.9}, {4.2, 5, 1.5, 1.2}, {-4.2, 2.4, -1, 1.1}, {4.2, 1.6, -2, 0.8}}) do
+			peca("Rocha", V(r[4], r[4] * 0.8, r[4]), C(r[1], r[2], r[3]) * R(0, math.rad(25), math.rad(15)), PEDRA:Lerp(rgb(0, 0, 0), 0.1), nil, Enum.Material.Slate)
+		end
+		-- rachaduras que brilham (zigue-zague)
+		local function racha(x0, y0, zf, lado)
+			local x, y = x0, y0
+			for i = 1, 4 do
+				local ang = (i % 2 == 0) and 35 or -35
+				local seg = neon("Rachadura", V(0.18, 1.1, 0.12), C(x, y, zf) * R(0, lado or 0, math.rad(ang)), BRILHO)
+				x = x + math.sin(math.rad(-ang)) * 0.55; y = y - 0.95
+			end
+		end
+		racha(0.6, 4.2, -4.07); racha(-2.6, 6.4, -4.07); racha(2.8, 5.6, -4.07)
+		local luz = Instance.new("PointLight"); luz.Color = BRILHO; luz.Range = 14; luz.Brightness = 0.8; luz.Shadows = false; luz.Parent = corpoP
+	elseif tipo == "crocodilo" then
+		local VD, BEGE, OLHO, GARRA = pal[1], pal[2], pal[3], pal[4]
+		for _, sx in ipairs({-1, 1}) do
+			peca("Perna", V(1.7, 3, 1.9), C(sx * 1.35, 1.6, 0.4), VD)
+			peca("Pe", V(2, 0.8, 2.6), C(sx * 1.4, 0.4, -0.3), VD)
+			for g = -1, 1 do peca("Garra", V(0.4, 0.4, 0.6), C(sx * 1.4 + g * 0.6, 0.3, -1.8), GARRA) end
+			peca("Braco", V(1.3, 3.4, 1.3), C(sx * 3.0, 5.0, -0.3), VD)
+			for g = -1, 1 do peca("Garra", V(0.35, 0.7, 0.35), C(sx * 3.0 + g * 0.35, 3.0, -0.6), GARRA) end
+			peca("OlhoFechado", V(0.7, 0.15, 0.15), C(sx * 1.05, 8.75, -2.05), rgb(20, 30, 20), nil, Enum.Material.SmoothPlastic)
+			neon("OlhoAberto", V(0.6, 0.55, 0.15), C(sx * 1.05, 8.75, -2.07), OLHO).Transparency = 1
+		end
+		corpoP = peca("Tronco", V(4.6, 4.6, 3.2), C(0, 5.4, 0.2), VD)
+		peca("Barriga", V(3.2, 4, 0.3), C(0, 5.2, -1.45), BEGE)
+		peca("Ombros", V(6.6, 1.8, 2.6), C(0, 7.1, 0.1), VD)
+		peca("Cabeca", V(3, 2.2, 3), C(0, 8.4, -0.9), VD)
+		peca("Focinho", V(2.3, 1.1, 3.2), C(0, 8.05, -3.6), VD)
+		peca("Mandibula", V(2.1, 0.6, 3), C(0, 7.3, -3.4), BEGE)
+		for i = 0, 4 do for _, sx in ipairs({-1, 1}) do peca("Dente", V(0.25, 0.35, 0.25), C(sx * 0.95, 7.55, -2.5 - i * 0.55), rgb(245, 245, 235), nil, Enum.Material.SmoothPlastic) end end
+		for i = 0, 3 do peca("Espinho", V(0.5, 1.2, 1.1), C(0, 7.8 - i * 1.3, 1.85 + i * 0.1), VD:Lerp(rgb(0, 0, 0), 0.25), "WedgePart") end
+		for i, r in ipairs({{1.7, 1.5, 2.6, 2.6}, {1.3, 1.1, 2.2, 4.6}, {0.9, 0.8, 2, 6.4}}) do peca("Rabo", V(r[1], r[2], r[3]), C(0, 2.8 - i * 0.7, r[4] - 0.6), VD) end
+		relevos(VD, V(2.35, 5.4, 0.2), "x", 2.6, 3.6, 4); relevos(VD, V(-2.35, 5.4, 0.2), "x", 2.6, 3.6, 4)
+	end
+	m.PrimaryPart = corpoP
+	-- dormindo: sem "Zzz" escrito (o zzz desenhado do Sam entra na edicao). Olho fechado e respiracao ja mostram.
+	return m
+end
+-- qual criatura cuida dos ovos em cada bioma e as cores dela
+local CRIATURAS = {
+	Floresta = {"galinha", {rgb(245, 245, 250)}},
+	Praia = {"galinha", {rgb(250, 235, 200)}},
+	Deserto = {"golem", {rgb(165, 125, 80), nil, rgb(255, 150, 40)}},
+	Savana = {"touro", {rgb(110, 70, 45), rgb(225, 210, 180), rgb(255, 140, 30)}},
+	Neve = {"golem", {rgb(45, 48, 62), nil, rgb(110, 220, 255)}},
+	Pantano = {"crocodilo", {rgb(40, 90, 60), rgb(220, 205, 160), rgb(255, 60, 40), rgb(130, 70, 200)}},
+	Vulcao = {"touro", {rgb(35, 35, 40), rgb(225, 210, 180), rgb(255, 140, 30)}},
+	Cristal = {"golem", {rgb(120, 90, 160), nil, rgb(255, 140, 230)}},
+	Cosmico = {"crocodilo", {rgb(45, 25, 80), rgb(150, 120, 200), rgb(200, 120, 255), rgb(230, 90, 255)}},
+}
+for bi, b in ipairs(biomas) do
+	local z1 = -(bi - 1) * SEG; local z0 = z1 - SEG
+	local f = Instance.new("Folder", corredor); f.Name = b[1]
+	chao(-CORR, CORR, z0, z1, b[2], b[3], f)
+	parede(-CORR - T/2, z1, -CORR - T/2, z0, f, b[4], b[5])
+	parede(CORR + T/2, z1, CORR + T/2, z0, f, b[4], b[5])
+	placa(Vector3.new(-CORR + 6, 7, z1 - 4), 0, b[1], f)
+	-- no bioma da cena (Neve) o meio fica livre pro guardiao e pra correria; ovos e bichos vao pras beiradas
+	-- e ninguem fica na faixa x 16..28, por onde os figurantes passam correndo com ovo
+	local function xLivre(m)
+		if b[1] == "Neve" then return math.random(29, CORR - 4) end
+		local x = math.random(-CORR + m, CORR - m)
+		if x > 16 and x < 28 then x = -x end
+		return x
+	end
+	for k = 1, 8 do
+		local tipo = (k == 8 and bi >= 6) and "secreto" or "basico"
+		ovo(Vector3.new(xLivre(6), 0, math.random(z0 + 6, z1 - 6)), b[6], tipo, f, tipo == "secreto" and 1.35 or nil)
+	end
+	local cr = CRIATURAS[b[1]]
+	for k = 1, 3 do
+		local x, z = xLivre(9), math.random(z0 + 12, z1 - 12)
+		criatura(cr[1], CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(math.random(0, 359)), 0), cr[2], f, cr[1] == "golem" and 0.6 or 0.8)
+	end
+end
+parede(-CORR - T/2, -#biomas * SEG - T/2, CORR + T/2, -#biomas * SEG - T/2, corredor, biomas[#biomas][4], biomas[#biomas][5]) -- fim do corredor
+
+-- ===== guardiao do ovo dourado: golem de gelo dormindo no bioma Neve (estilo das referencias do Sam) =====
+local function ninho(base)
+	local m = Instance.new("Model"); m.Name = "Ninho"; m.Parent = mapa
+	for i = 0, 15 do
+		local a = i / 16 * math.pi * 2
+		if math.sin(a) > -0.85 then -- abertura na frente (por onde o ovo sai)
+			local n = Instance.new("Part"); n.Name = "NinhoNeve"; n.Anchored = true; n.Size = Vector3.new(4, 1.6 + (i % 3) * 0.4, 4)
+			n.CFrame = base * CFrame.new(math.cos(a) * 10, 0.4, -4 + math.sin(a) * 13)
+			n.Color = rgb(236, 242, 250); n.Material = Enum.Material.Snow
+			local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = n; n.Parent = m
+		end
+	end
+	for i, c in ipairs({{-10, 4, 30}, {11, -8, -25}, {-8, -15, 15}, {9, 8, -40}}) do
+		local cr = Instance.new("Part"); cr.Name = "Cristal"; cr.Anchored = true; cr.Size = Vector3.new(1.4, 5 + i, 1.4)
+		cr.CFrame = base * CFrame.new(c[1], 2.2 + i * 0.4, c[2]) * CFrame.Angles(0, math.rad(i * 37), math.rad(c[3])); cr.Material = Enum.Material.Neon
+		cr.Color = rgb(150, 225, 255); cr.Transparency = 0.3; cr.Parent = m
+	end
+end
+-- olhando pro meio do corredor (frente pra +X), no bioma Neve (z -480..-600)
+local NINHO = Vector3.new(-14, 0, -556)
+local baseNinho = CFrame.new(NINHO) * CFrame.Angles(0, math.rad(-90), 0)
+ninho(baseNinho)
+local guardiao = criatura("golem", baseNinho, CRIATURAS.Neve[2], mapa, 1.15, "Guardiao")
+guardiao:SetAttribute("Pula", 2.4) -- golem anda aos pulos
+-- ovo dourado na frente do guardiao (menor, pra caber na mao)
+local ovoDouradoM = ovo(Vector3.new(0, 0, -556), rgb(255, 200, 40), "divino", mapa, 0.75)
+ovoDouradoM.Name = "OvoDourado"
+mapa:SetAttribute("Ninho", NINHO)
+-- ovos que os figurantes carregam correndo (o cliente poe na mao deles)
+for _, n in ipairs({"Ryan_Flash", "Cosplay_Frisk"}) do
+	local om = ovo(Vector3.new(0, -20, 0), coresOvo[#n % #coresOvo + 1], "basico", mapa, 0.65); om.Name = "OvoDe_" .. n
+end
+
+-- ===== ILUMINACAO E AMBIENTE =====
+-- (o cliente muda a cor e a neblina conforme o bioma onde a camera esta: veja o Diretor)
+local Lighting = game:GetService("Lighting")
+local function efeito(classe, nome)
+	local e = Lighting:FindFirstChild(nome) or Instance.new(classe)
+	e.Name = nome; e.Parent = Lighting; return e
+end
+Lighting.ClockTime = 14.5; Lighting.GeographicLatitude = 35
+Lighting.Brightness = 2; Lighting.ExposureCompensation = -0.25
+Lighting.Ambient = rgb(70, 70, 80); Lighting.OutdoorAmbient = rgb(140, 140, 150)
+Lighting.ShadowSoftness = 0.25
+pcall(function() Lighting.EnvironmentDiffuseScale = 0.8; Lighting.EnvironmentSpecularScale = 0.4 end)
+local atm = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+atm.Density = 0.32; atm.Offset = 0.15; atm.Color = rgb(200, 220, 255); atm.Decay = rgb(120, 140, 180); atm.Glare = 0; atm.Haze = 1.2
+atm.Parent = Lighting
+local bloom = efeito("BloomEffect", "Bloom"); bloom.Intensity = 0.3; bloom.Size = 18; bloom.Threshold = 2.2 -- so o que e muito claro brilha (sem estourar)
+local cc = efeito("ColorCorrectionEffect", "CorBioma"); cc.Saturation = 0.15; cc.Contrast = 0.08; cc.Brightness = 0; cc.TintColor = rgb(255, 250, 240)
+local raios = efeito("SunRaysEffect", "RaiosDeSol"); raios.Intensity = 0.035; raios.Spread = 0.6
+-- nuvens de verdade do Roblox (sem asset)
+pcall(function()
+	local nuv = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	nuv.Cover = 0.55; nuv.Density = 0.7; nuv.Color = rgb(255, 255, 255); nuv.Parent = workspace.Terrain
+end)
+
+-- particulas leves por bioma (texturas que ja vem com o Roblox, sem asset)
+local TX_BRILHO = "rbxasset://textures/particles/sparkles_main.dds"
+local TX_FUMACA = "rbxasset://textures/particles/smoke_main.dds"
+local TX_FOGO = "rbxasset://textures/particles/fire_main.dds"
+local function emissor(nome, centro, tam, cfg, pai)
+	local p = Instance.new("Part"); p.Name = "Emissor_" .. nome; p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+	p.Transparency = 1; p.Size = tam; p.CFrame = CFrame.new(centro); p.Parent = pai
+	local e = Instance.new("ParticleEmitter"); e.Name = nome
+	e.Texture = cfg.tx; e.Rate = cfg.rate; e.Lifetime = NumberRange.new(cfg.vida[1], cfg.vida[2])
+	e.Speed = NumberRange.new(cfg.vel[1], cfg.vel[2]); e.SpreadAngle = Vector2.new(cfg.abre or 20, cfg.abre or 20)
+	e.Acceleration = cfg.acel or Vector3.new(0, 0, 0); e.Drag = cfg.drag or 0
+	e.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, cfg.tam[1]), NumberSequenceKeypoint.new(1, cfg.tam[2])})
+	e.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, cfg.alfa or 0.2), NumberSequenceKeypoint.new(0.8, cfg.alfa or 0.2), NumberSequenceKeypoint.new(1, 1)})
+	e.Color = ColorSequence.new(cfg.cor)
+	e.LightEmission = cfg.luz or 0; e.Rotation = NumberRange.new(0, 360); e.RotSpeed = NumberRange.new(-40, 40)
+	e.EmissionDirection = cfg.dir or Enum.NormalId.Bottom
+	pcall(function() e.Shape = Enum.ParticleEmitterShape.Box; e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	e.Parent = p
+	return e
+end
+local PARTICULAS = {
+	Floresta = {tx = TX_BRILHO, rate = 25, vida = {6, 9}, vel = {1, 2}, tam = {0.35, 0.25}, cor = rgb(200, 255, 140), luz = 0.6, acel = Vector3.new(0, -0.3, 0), dir = Enum.NormalId.Top}, -- polen e vaga-lumes
+	Praia = {tx = TX_BRILHO, rate = 12, vida = {4, 6}, vel = {2, 3}, tam = {0.3, 0.1}, cor = rgb(255, 255, 230), luz = 0.8, acel = Vector3.new(1.5, 0, 0), dir = Enum.NormalId.Top},
+	Deserto = {tx = TX_FUMACA, rate = 8, vida = {6, 9}, vel = {3, 5}, tam = {4, 8}, cor = rgb(235, 200, 140), alfa = 0.8, acel = Vector3.new(2, 0, 0), dir = Enum.NormalId.Right}, -- poeira
+	Savana = {tx = TX_FUMACA, rate = 6, vida = {6, 9}, vel = {2, 4}, tam = {4, 7}, cor = rgb(220, 200, 130), alfa = 0.85, acel = Vector3.new(1.5, 0, 0), dir = Enum.NormalId.Right},
+	Neve = {tx = TX_BRILHO, rate = 70, vida = {8, 11}, vel = {2.5, 4}, tam = {0.45, 0.35}, cor = rgb(255, 255, 255), luz = 0.3, acel = Vector3.new(0.6, -0.4, 0)}, -- neve caindo
+	Pantano = {tx = TX_FUMACA, rate = 10, vida = {8, 12}, vel = {0.5, 1.5}, tam = {6, 12}, cor = rgb(150, 190, 120), alfa = 0.75, dir = Enum.NormalId.Top}, -- bruma
+	Vulcao = {tx = TX_FOGO, rate = 40, vida = {3, 5}, vel = {4, 8}, tam = {0.5, 0.1}, cor = rgb(255, 140, 40), luz = 1, acel = Vector3.new(0, 2, 0), dir = Enum.NormalId.Top}, -- brasas subindo
+	Cristal = {tx = TX_BRILHO, rate = 30, vida = {3, 5}, vel = {0.5, 1}, tam = {0.5, 0}, cor = rgb(150, 240, 255), luz = 1, dir = Enum.NormalId.Top},
+	Cosmico = {tx = TX_BRILHO, rate = 45, vida = {3, 6}, vel = {0, 0.4}, tam = {0.6, 0}, cor = rgb(230, 200, 255), luz = 1, dir = Enum.NormalId.Top}, -- estrelas piscando
+}
+-- enfeites por bioma, encostados nas paredes (fora da faixa de corrida e do meio da cena)
+local function decor(f, nome, z0, z1, cor)
+	local function ladoX(i) local lado = (i % 2 == 0) and -1 or 1; return lado * math.random(CORR - 7, CORR - 3) end
+	local function zR() return math.random(z0 + 8, z1 - 8) end
+	local function luzP(pp, c, alc, br) local l = Instance.new("PointLight"); l.Color = c; l.Range = alc; l.Brightness = br; l.Shadows = false; l.Parent = pp end
+	for i = 1, 6 do
+		local x, z = ladoX(i), zR()
+		if nome == "Floresta" or nome == "Savana" then
+			local h = nome == "Savana" and 9 or 12
+			part("Tronco", Vector3.new(2, h, 2), CFrame.new(x, h / 2, z), rgb(110, 70, 40), Enum.Material.Wood, nil, f)
+			if nome == "Savana" then
+				part("Copa", Vector3.new(12, 2, 10), CFrame.new(x, h + 1, z), rgb(110, 150, 50), Enum.Material.Grass, nil, f)
+			else
+				part("Copa", Vector3.new(8, 6, 8), CFrame.new(x, h + 2, z), rgb(50, 150, 50), Enum.Material.Grass, nil, f)
+				part("Copa", Vector3.new(5, 4, 5), CFrame.new(x, h + 6, z), rgb(70, 175, 60), Enum.Material.Grass, nil, f)
+			end
+		elseif nome == "Deserto" then
+			part("Cacto", Vector3.new(1.6, 7, 1.6), CFrame.new(x, 3.5, z), rgb(70, 150, 60), nil, nil, f)
+			part("Braco", Vector3.new(3, 1.2, 1.2), CFrame.new(x + 1.4, 4, z), rgb(70, 150, 60), nil, nil, f)
+			part("Braco", Vector3.new(1.2, 2.5, 1.2), CFrame.new(x + 2.4, 5.4, z), rgb(70, 150, 60), nil, nil, f)
+		elseif nome == "Praia" then
+			part("Coqueiro", Vector3.new(1.4, 10, 1.4), CFrame.new(x, 5, z) * CFrame.Angles(0, 0, math.rad(8)), rgb(150, 110, 60), Enum.Material.Wood, nil, f)
+			for a = 0, 3 do part("Folha", Vector3.new(7, 0.4, 1.6), CFrame.new(x + 0.7, 10.2, z) * CFrame.Angles(0, a * math.pi / 2, math.rad(-18)) * CFrame.new(3, 0, 0), rgb(60, 170, 70), Enum.Material.Grass, nil, f) end
+		elseif nome == "Neve" then
+			if x > 0 or z > -540 or z < -575 then -- pinheiros longe do ninho
+				part("Tronco", Vector3.new(1.4, 4, 1.4), CFrame.new(x, 2, z), rgb(100, 70, 45), Enum.Material.Wood, nil, f)
+				for n = 0, 2 do part("Pinheiro", Vector3.new(7 - n * 2, 3, 7 - n * 2), CFrame.new(x, 5 + n * 2.6, z), rgb(60, 120, 90), nil, nil, f) end
+				part("NeveTopo", Vector3.new(2.6, 0.8, 2.6), CFrame.new(x, 11.4, z), rgb(250, 252, 255), Enum.Material.Snow, nil, f)
+			end
+		elseif nome == "Pantano" then
+			local poca = part("Poca", Vector3.new(9, 0.2, 7), CFrame.new(x * 0.8, 0.05, z), rgb(60, 90, 60), Enum.Material.Glass, nil, f); poca.Transparency = 0.2
+			local cog = part("Cogumelo", Vector3.new(2.4, 0.8, 2.4), CFrame.new(x, 2, z + 4), rgb(170, 90, 200), Enum.Material.Neon, nil, f)
+			part("Pe", Vector3.new(0.6, 1.8, 0.6), CFrame.new(x, 0.9, z + 4), rgb(230, 230, 210), nil, nil, f)
+			luzP(cog, rgb(190, 110, 255), 12, 1.5)
+		elseif nome == "Vulcao" then
+			local lava = part("Lava", Vector3.new(6, 0.3, 10), CFrame.new(x, 0.1, z), rgb(255, 110, 20), Enum.Material.Neon, nil, f)
+			luzP(lava, rgb(255, 120, 40), 20, 2.5)
+			part("Rocha", Vector3.new(4, 3, 4), CFrame.new(x - math.sign(x) * 4, 1.5, z + 4) * CFrame.Angles(0, math.rad(30), 0), rgb(40, 30, 28), Enum.Material.Basalt, nil, f)
+		elseif nome == "Cristal" then
+			local c = part("Cristal", Vector3.new(2, 9, 2), CFrame.new(x, 4, z) * CFrame.Angles(0, math.rad(20 * i), math.rad(12)), rgb(130, 230, 255), Enum.Material.Neon, nil, f)
+			c.Transparency = 0.2; luzP(c, rgb(130, 230, 255), 16, 1.8)
+		elseif nome == "Cosmico" then
+			local e = part("Estrela", Vector3.new(1.6, 1.6, 1.6), CFrame.new(x, math.random(8, 22), z) * CFrame.Angles(math.rad(45), math.rad(45), 0), rgb(255, 230, 255), Enum.Material.Neon, nil, f)
+			luzP(e, rgb(210, 150, 255), 18, 2)
+		end
+	end
+	local pc = PARTICULAS[nome]
+	if pc then
+		local alto = (nome == "Neve" or nome == "Floresta") and 26 or 6
+		emissor(nome, Vector3.new(0, alto, (z0 + z1) / 2), Vector3.new(CORR * 2, 2, z1 - z0), pc, f)
+	end
+end
+for bi, b in ipairs(biomas) do
+	local z1 = -(bi - 1) * SEG; local z0 = z1 - SEG
+	decor(corredor:FindFirstChild(b[1]), b[1], z0, z1, b[6])
+end
+
+-- ===== ESTEIRAS (onde os jogadores sobem a velocidade) =====
+-- 4 esteiras no retangulo, perto da entrada do corredor, viradas pro corredor. O cliente mexe a lona e o numero.
+local esteiras = Instance.new("Folder", mapa); esteiras.Name = "Esteiras"
+local ESTEIRAS_X = {-34, -24, 24, 34}
+for i, ex in ipairs(ESTEIRAS_X) do
+	local m = Instance.new("Model"); m.Name = "Esteira_" .. i; m.Parent = esteiras
+	local cz = 38
+	part("Base", Vector3.new(5.6, 0.6, 15), CFrame.new(ex, 0.3, cz), rgb(60, 60, 70), Enum.Material.Metal, nil, m)
+	local lona = part("Lona", Vector3.new(4.4, 0.2, 14), CFrame.new(ex, 0.7, cz), rgb(25, 25, 30), Enum.Material.Rubber, nil, m)
+	lona.TopSurface = Enum.SurfaceType.Smooth
+	for _, sx in ipairs({-2.6, 2.6}) do
+		part("Corrimao", Vector3.new(0.3, 0.3, 6), CFrame.new(ex + sx, 3.6, cz - 4), rgb(200, 200, 210), Enum.Material.Metal, nil, m)
+		part("Haste", Vector3.new(0.3, 3.2, 0.3), CFrame.new(ex + sx, 2, cz - 7), rgb(200, 200, 210), Enum.Material.Metal, nil, m)
+	end
+	-- painel na frente com a velocidade
+	local painel = part("Painel", Vector3.new(4, 2, 0.4), CFrame.new(ex, 4.2, cz - 7.3) * CFrame.Angles(math.rad(-20), 0, 0), rgb(40, 40, 50), Enum.Material.SmoothPlastic, nil, m)
+	local sg = Instance.new("SurfaceGui"); sg.Name = "Tela"; sg.Face = Enum.NormalId.Back; sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; sg.PixelsPerStud = 50; sg.Parent = painel
+	local tl = Instance.new("TextLabel"); tl.Name = "Vel"; tl.Size = UDim2.fromScale(1, 1); tl.BackgroundColor3 = rgb(10, 30, 20); tl.Text = "SPEED 16"
+	tl.TextScaled = true; tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(80, 255, 120); tl.Parent = sg
+	-- listras da lona (o cliente faz correr)
+	for k = 0, 6 do
+		local li = part("Listra", Vector3.new(4.2, 0.05, 0.35), CFrame.new(ex, 0.83, cz - 7 + k * 2), rgb(90, 90, 100), Enum.Material.SmoothPlastic, nil, m)
+		li.TopSurface = Enum.SurfaceType.Smooth
+	end
+	-- placa em cima: velocidade que sobe
+	local bb = Instance.new("BillboardGui"); bb.Name = "Mais"; bb.Size = UDim2.fromScale(5, 1.6); bb.StudsOffset = Vector3.new(0, 9, 0); bb.Adornee = lona; bb.AlwaysOnTop = false; bb.Parent = m
+	local t2 = Instance.new("TextLabel"); t2.Size = UDim2.fromScale(1, 1); t2.BackgroundTransparency = 1; t2.Text = ""; t2.TextScaled = true
+	t2.Font = Enum.Font.FredokaOne; t2.TextColor3 = rgb(255, 230, 60); t2.TextStrokeTransparency = 0; t2.Parent = bb
+	m:SetAttribute("Centro", Vector3.new(ex, 0, cz)); m:SetAttribute("AlturaLona", 0.8)
+end
+local placaEst = placa(Vector3.new(-29, 9, 47), 0, "ESTEIRAS: +SPEED", area); placaEst.Size = Vector3.new(14, 3, 0.5)
+local placaEst2 = placa(Vector3.new(29, 9, 47), 0, "ESTEIRAS: +SPEED", area); placaEst2.Size = Vector3.new(14, 3, 0.5)
+
+-- ===== atores =====
+local pastaAtores = Instance.new("Folder"); pastaAtores.Name = "Atores"; pastaAtores.Parent = workspace
+local ANIMS = {"ClimbAnimation", "FallAnimation", "IdleAnimation", "JumpAnimation", "MoodAnimation", "RunAnimation", "SwimAnimation", "WalkAnimation"}
+local function limpa(d)
+	-- animacoes e emotes do avatar nao sao usados (quem anima e o Anim) e evitam erro de asset no Output
+	for _, k in ipairs(ANIMS) do pcall(function() d[k] = 0 end) end
+	pcall(function() d:SetEmotes({}) end)
+	pcall(function() d:SetEquippedEmotes({}) end)
+end
+local function pele(d, c) d.HeadColor = c; d.TorsoColor = c; d.LeftArmColor = c; d.RightArmColor = c; d.LeftLegColor = c; d.RightLegColor = c end
+local criados = 0
+-- O Roblox novo monta o R15 com AnimationConstraint (nao Motor6D). Junta assim e fisica e so o servidor mexe,
+-- entao o Anim (que roda no cliente) nao consegue dobrar os membros. Aqui cada uma vira Motor6D de novo.
+local JUNTA_DA_PECA = {LowerTorso = "Root", UpperTorso = "Waist", Head = "Neck",
+	LeftUpperArm = "LeftShoulder", LeftLowerArm = "LeftElbow", LeftHand = "LeftWrist",
+	RightUpperArm = "RightShoulder", RightLowerArm = "RightElbow", RightHand = "RightWrist",
+	LeftUpperLeg = "LeftHip", LeftLowerLeg = "LeftKnee", LeftFoot = "LeftAnkle",
+	RightUpperLeg = "RightHip", RightLowerLeg = "RightKnee", RightFoot = "RightAnkle"}
+local avisou = false
+local function paraMotor6D(m)
+	local trocadas, motores = 0, 0
+	for _, c in ipairs(m:GetDescendants()) do
+		if c:IsA("AnimationConstraint") and c.Attachment0 and c.Attachment1 then
+			local a0, a1 = c.Attachment0, c.Attachment1
+			local mo = Instance.new("Motor6D")
+			mo.Name = JUNTA_DA_PECA[a1.Parent.Name] or c.Name
+			mo.Part0 = a0.Parent; mo.Part1 = a1.Parent
+			mo.C0 = a0.CFrame; mo.C1 = a1.CFrame
+			mo.Parent = a1.Parent
+			c:Destroy()
+			trocadas = trocadas + 1
+		end
+	end
+	for _, c in ipairs(m:GetDescendants()) do
+		if c:IsA("BallSocketConstraint") then c:Destroy() end
+		if c:IsA("Motor6D") then motores = motores + 1 end
+	end
+	if not avisou or trocadas > 0 then
+		avisou = true
+		print("[CENA] juntas do " .. m.Name .. ": " .. motores .. " Motor6D (" .. trocadas .. " convertidas de AnimationConstraint)")
+	end
+end
+local function criaAtor(d, nome, x, z, giro, attrs)
+	limpa(d)
+	local ok, m = pcall(function() return Players:CreateHumanoidModelFromDescription(d, Enum.HumanoidRigType.R15) end)
+	if not ok or not m then warn("Nao carregou " .. nome .. ": " .. tostring(m)); return nil end
+	m.Name = nome
+	paraMotor6D(m)
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	pcall(function() hum.EvaluateStateMachine = false end)
+	local an = hum:FindFirstChildOfClass("Animator"); if an then an:Destroy() end
+	local sc = m:FindFirstChild("Animate"); if sc then sc:Destroy() end
+	local hrp = m:FindFirstChild("HumanoidRootPart"); hrp.Anchored = true
+	m:PivotTo(CFrame.new(x, hum.HipHeight + hrp.Size.Y / 2, z) * CFrame.Angles(0, math.rad(giro or 0), 0))
+	for k, val in pairs(attrs or {}) do m:SetAttribute(k, val) end
+	m.Parent = pastaAtores
+	-- o Humanoid pode montar/remontar as juntas depois de entrar no mapa: converte de novo e vigia
+	m.DescendantAdded:Connect(function(d)
+		if d:IsA("AnimationConstraint") then task.defer(paraMotor6D, m) end
+	end)
+	task.delay(0.3, paraMotor6D, m)
+	criados = criados + 1
+	return m
+end
+-- visual congelado (ServerStorage > KitGitHub > Visuais, salvo pelo plugin). Se nao tiver, puxa o avatar de hoje.
+local SS = game:GetService("ServerStorage")
+local naoCongelados = {}
+local function visualDe(nome, id)
+	local kg = SS:FindFirstChild("KitGitHub")
+	local vis = kg and kg:FindFirstChild("Visuais")
+	local salvo = vis and vis:FindFirstChild(nome)
+	if salvo and salvo:IsA("HumanoidDescription") then return salvo:Clone() end
+	table.insert(naoCongelados, nome)
+	local ok, d = pcall(function() return Players:GetHumanoidDescriptionFromUserId(id) end)
+	if ok then return d end
+	warn("Nao achei o avatar de " .. nome .. " (" .. id .. "): " .. tostring(d))
+	return nil
+end
+local V = Vector3.new
+local tarefas = 0
+local function emParalelo(f) tarefas = tarefas + 1; task.spawn(function() local ok, e = pcall(f); if not ok then warn("[CENA] " .. tostring(e)) end; tarefas = tarefas - 1 end) end
+
+-- personagens de avatar real (lista em ServerStorage > Personagens)
+local okP, PERSONAGENS = pcall(function() return require(SS:WaitForChild("Personagens", 5)) end)
+if not okP or type(PERSONAGENS) ~= "table" then
+	warn("[CENA] lista de personagens nao carregou: " .. tostring(PERSONAGENS))
+	PERSONAGENS = {{nome = "Sam", userId = SAM_ID, papel = "principal"}}
+end
+for _, p in ipairs(PERSONAGENS) do
+	emParalelo(function()
+		local d = visualDe(p.nome, p.userId)
+		if not d then return end
+		if p.nome == "Sam" then
+			criaAtor(d, "Sam", 14, -500, 0, {Papel = "principal"})
+		else
+			local a = {Papel = p.papel or "figurante", Comportamento = p.comp or "parado"}
+			for k, val in pairs(p.extra or {}) do a[k] = val end
+			criaAtor(d, p.nome, p.x or 0, p.z or 0, p.giro or 0, a)
+		end
+	end)
+end
+emParalelo(function()
+	local d = Instance.new("HumanoidDescription")
+	d.HairAccessory = "2956239660"; d.Shirt = 144076436; d.Pants = 398634487
+	pele(d, Color3.fromRGB(234, 184, 146))
+	criaAtor(d, "Mae", 24, -720, 180, {Papel = "principal"})
+end)
+
+-- cosplays (itens reais do catalogo), so de fundo
+local COSPLAYS = {
+	{nome = "Cosplay_Chara", cabelo = "136479588410875", camisa = 320205064, calca = 344084366, pele = Color3.fromRGB(250, 225, 200),
+		x = 55, z = 30, giro = 30, comp = "conversa", extra = {Par = "Cosplay_Sans"}},
+	{nome = "Cosplay_Sans", cabelo = "", camisa = 4608275365, calca = 315964942, pele = Color3.fromRGB(245, 245, 245),
+		x = 60, z = 33, giro = 0, comp = "conversa", extra = {Par = "Cosplay_Chara"}},
+	{nome = "Cosplay_Frisk", cabelo = "13850464674", camisa = 388525770, calca = 398634487, pele = Color3.fromRGB(240, 200, 160),
+		x = -30, z = -170, giro = 0, comp = "carrega", extra = {Rota = "entrada"}},
+}
+-- figurantes classicos (roupas do catalogo)
+local CLASSICOS = {
+	{nome = "Emo_Dark", cabelo = "7259123616", camisa = 607785314, calca = 398633812, pele = Color3.fromRGB(245, 230, 215), x = 24, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 3}},
+	{nome = "Bia_Kawaii", cabelo = "6413290259", camisa = 398634295, calca = 144076512, pele = Color3.fromRGB(245, 230, 215), x = 34, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 4}},
+	{nome = "Gu_Gamer", cabelo = "6823338112", camisa = 382537702, calca = 398634487, pele = Color3.fromRGB(245, 205, 60), x = -30, z = -182, giro = 0, comp = "persegue", extra = {Alvo = "Cosplay_Frisk"}},
+	{nome = "Duda_Tranca", cabelo = "4684968628", camisa = 855778084, calca = 144076760, pele = Color3.fromRGB(175, 120, 80), x = 22, z = -945, giro = 0, comp = "persegue", extra = {Alvo = "Ryan_Flash"}},
+}
+local function veste(f, papel)
+	emParalelo(function()
+		local d = Instance.new("HumanoidDescription")
+		d.HairAccessory = f.cabelo; d.Shirt = f.camisa; d.Pants = f.calca
+		pele(d, f.pele)
+		local a = {Papel = papel, Comportamento = f.comp}
+		for k, val in pairs(f.extra or {}) do a[k] = val end
+		criaAtor(d, f.nome, f.x, f.z, f.giro, a)
+	end)
+end
+for _, f in ipairs(COSPLAYS) do veste(f, "figurante") end
+for _, f in ipairs(CLASSICOS) do veste(f, "figurante") end
+
+-- libera o Diretor assim que o Sam e a Mae existirem (figurantes continuam chegando)
+local t0 = os.clock()
+while not (pastaAtores:FindFirstChild("Sam") and pastaAtores:FindFirstChild("Mae")) and os.clock() - t0 < 15 do task.wait(0.1) end
+RS:SetAttribute("Modo", MODO)
+RS:SetAttribute("Pronto", true)
+print("[CENA] Sam e Mae prontos em " .. string.format("%.1f", os.clock() - t0) .. " s, modo " .. MODO)
+while tarefas > 0 and os.clock() - t0 < 30 do task.wait(0.2) end
+print("[CENA] " .. criados .. " atores carregados no total")
+if #naoCongelados > 0 then
+	warn("[CENA] visual ainda NAO congelado (pode mudar se o jogador trocar de skin): " .. table.concat(naoCongelados, ", ") .. ". Aperte Atualizar kit e salve a place.")
+end
+]]></ProtectedString></Properties></Item></Item>
+<Item class="ReplicatedStorage" referent="RBX11"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX2"><Properties><string name="Name">Anim</string><ProtectedString name="Source"><![CDATA[-- Anim: animacao feita por codigo (sem Animation assets, nada pra publicar).
+-- Cada ator e um R15 com o HumanoidRootPart ANCORADO; este modulo move a raiz e gira as juntas
+-- (Motor6D.C0, so no cliente: o Animator nao consegue sobrescrever) todo quadro, com curvas de easing, molas (follow-through) e camadas:
+-- parado (respiracao) -> andar/correr/ponta do pe -> posturas (ex.: segurar ovo) -> acoes -> olhar.
+local RunS = game:GetService("RunService")
+
+local Anim = {}
+Anim.__index = Anim
+
+local V3 = Vector3.new
+local ZERO = Vector3.zero
+local TAU = math.pi * 2
+local rad = math.rad
+local function v(x, y, z) return V3(x or 0, y or 0, z or 0) end
+local function angulo(a) return (a + math.pi) % TAU - math.pi end
+
+local JUNTA_DA_PECA = {LowerTorso = "Root", UpperTorso = "Waist", Head = "Neck",
+	LeftUpperArm = "LeftShoulder", LeftLowerArm = "LeftElbow", LeftHand = "LeftWrist",
+	RightUpperArm = "RightShoulder", RightLowerArm = "RightElbow", RightHand = "RightWrist",
+	LeftUpperLeg = "LeftHip", LeftLowerLeg = "LeftKnee", LeftFoot = "LeftAnkle",
+	RightUpperLeg = "RightHip", RightLowerLeg = "RightKnee", RightFoot = "RightAnkle"}
+local JUNTAS = {"Root", "Waist", "Neck", "LeftShoulder", "LeftElbow", "LeftWrist", "RightShoulder", "RightElbow", "RightWrist",
+	"LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle"}
+
+-- mola de cada junta: {frequencia, amortecimento}. Bracos mais soltos (balancam depois do movimento),
+-- pernas quase diretas (pe nao escorrega), tronco mais lento que a cabeca (olhos primeiro).
+local MOLA = {
+	Root = {14, 0.65}, Waist = {11, 0.6}, Neck = {18, 0.62},
+	LeftShoulder = {15, 0.45}, RightShoulder = {15, 0.45}, LeftElbow = {13, 0.42}, RightElbow = {13, 0.42},
+	LeftWrist = {12, 0.4}, RightWrist = {12, 0.4},
+	LeftHip = {45, 0.95}, RightHip = {45, 0.95}, LeftKnee = {45, 0.95}, RightKnee = {45, 0.95},
+	LeftAnkle = {40, 0.95}, RightAnkle = {40, 0.95},
+}
+
+local E = {
+	linear = function(t) return t end,
+	inout = function(t) if t < 0.5 then return 4 * t * t * t end return 1 - ((-2 * t + 2) ^ 3) / 2 end,
+	out = function(t) return 1 - (1 - t) ^ 3 end,
+	ein = function(t) return t * t * t end,
+	backout = function(t) local c1 = 1.70158; local c3 = c1 + 1; return 1 + c3 * (t - 1) ^ 3 + c1 * (t - 1) ^ 2 end,
+	sine = function(t) return -(math.cos(math.pi * t) - 1) / 2 end,
+}
+
+-- ================= poses base =================
+local function pose_parado(t, s)
+	local b = math.sin(t * TAU * 0.27 + s)            -- respiracao
+	local w = math.noise(t * 0.16, s, 0.5) * 1.6       -- troca de peso de perna
+	local n1 = math.noise(t * 0.33, s, 3.1)
+	local n2 = math.noise(t * 0.22, s, 7.7)
+	local p = {}
+	p.RootPos = v(0, 0.035 * b - math.abs(w) * 0.06, 0)
+	p.Root = v(0, n2 * 6, -w * 4)
+	p.Waist = v(1.6 * b, n1 * 4, w * 2.5)
+	p.Neck = v(-1.2 * b + n2 * 4, n1 * 9, -w * 2)
+	p.LeftShoulder = v(2 + n1 * 3, 0, -6 - 1.4 * b)
+	p.RightShoulder = v(2 - n1 * 3, 0, 6 + 1.4 * b)
+	p.LeftElbow = v(10 + n2 * 4); p.RightElbow = v(10 - n2 * 4)
+	p.LeftWrist = v(4); p.RightWrist = v(4)
+	local kL = 3 + math.max(0, w) * 12
+	local kR = 3 + math.max(0, -w) * 12
+	p.LeftHip = v(kL * 0.5, 0, w * 4); p.RightHip = v(kR * 0.5, 0, w * 4)
+	p.LeftKnee = v(-kL); p.RightKnee = v(-kR)
+	p.LeftAnkle = v(kL * 0.5); p.RightAnkle = v(kR * 0.5)
+	return p
+end
+
+-- ================= ciclo de passos (andar / correr / ponta do pe) =================
+-- Cada perna tem apoio (pe no chao) e balanco (pe no ar). No apoio o quadril gira de +A ate -A de um jeito que o pe
+-- fica parado no chao (sem escorregar); o tamanho do ciclo sai disso (passada = 2 * perna * sen(A) / fracao de apoio).
+local function L3(a, b, c, k, ag) return (a + (b - a) * k) * (1 - ag) + c * ag end
+local function gait(k, ag)
+	-- amplitude do quadril (graus) e fracao do ciclo com o pe no chao: andar 0,62 / correr 0,25 (tem fase no ar)
+	return L3(30, 34, 20, k, ag), L3(0.62, 0.25, 0.7, k, ag)
+end
+local function suave(u) return 0.5 - 0.5 * math.cos(math.pi * math.clamp(u, 0, 1)) end
+-- uma perna: devolve angulo do quadril, joelho e tornozelo (extra) e o quanto ela esta no ar (0..1)
+local function perna(f, A, sf, k, ag)
+	local sA = math.sin(math.rad(A))
+	if f < sf then
+		local u = f / sf
+		local hip = math.deg(math.asin(sA * (1 - 2 * u)))          -- pe parado no chao
+		local knee = -(L3(10, 20, 32, k, ag) * math.sin(math.pi * u) + L3(4, 6, 30, k, ag))
+		local tor = -L3(22, 34, 10, k, ag) * suave((u - 0.7) / 0.3)  -- empurra com a ponta do pe no fim do apoio
+		return hip, knee, tor, 0
+	end
+	local u = (f - sf) / (1 - sf)
+	local hip = -A + 2 * A * suave(u) + L3(4, 10, 2, k, ag) * math.sin(math.pi * u) -- passa um pouco e volta
+	local knee = -(L3(62, 112, 70, k, ag) * math.sin(math.pi * (u ^ 0.7)) + L3(4, 6, 30, k, ag))
+	local tor = L3(10, 6, 12, k, ag) * math.sin(math.pi * u)            -- ponta do pe pra cima no ar
+	return hip, knee, tor, math.sin(math.pi * u)
+end
+
+-- altura (vertical) que a perna alcanca do quadril ate o pe, com coxa e canela de tamanho Lc
+local function alcance(hip, knee, incl, Lc)
+	local th = math.rad(incl + hip); local ts = math.rad(incl + hip + knee)
+	return Lc * (math.cos(th) + math.cos(ts))
+end
+
+-- f = fase do ciclo (0..1), k = 0 andar / 1 correr, ag = 0..1 agachado (ponta do pe), pl = tamanho da perna
+local function pose_locomocao(f, k, ag, pl)
+	pl = pl or 2
+	local A, sf = gait(k, ag)
+	local fR = (f + 0.5) % 1
+	local hipL, kneeL, torL, arL = perna(f, A, sf, k, ag)
+	local hipR, kneeR, torR, arR = perna(fR, A, sf, k, ag)
+	local p = {}
+	local incl = -(L3(4, 14, 18, k, ag))                       -- tronco pra frente (mais na corrida)
+	local vies = -incl * 0.8                                    -- pernas acompanham a inclinacao
+	p.LeftHip = v(hipL + vies); p.RightHip = v(hipR + vies)
+	p.LeftKnee = v(kneeL); p.RightKnee = v(kneeR)
+	-- pe paralelo ao chao + empurrao/ponta
+	p.LeftAnkle = v(-(hipL + vies + kneeL + incl) + torL)
+	p.RightAnkle = v(-(hipR + vies + kneeR + incl) + torR)
+	-- altura do quadril sai das pernas: o pe que esta no chao fica no chao (sem afundar nem flutuar).
+	-- andar sobe no meio do passo (perna reta), correr desce quando o joelho dobra e sobe no ar.
+	local Lc = pl * 0.5
+	local eL = alcance(hipL + vies, kneeL, incl, Lc)
+	local eR = alcance(hipR + vies, kneeR, incl, Lc)
+	local bob
+	local noChaoL, noChaoR = f < sf, fR < sf
+	if noChaoL and noChaoR then bob = math.max(eL, eR) -- o pe de tras sobe na ponta
+	elseif noChaoL then bob = eL
+	elseif noChaoR then bob = eR
+	else
+		-- no ar (corrida): sai do pe que levantou e cai no pe que vai pisar, num arco
+		local saiu, vai, u
+		if f >= sf and f < 0.5 then saiu, vai, u = f, fR, (f - sf) / (0.5 - sf) else saiu, vai, u = fR, f, (fR - sf) / (0.5 - sf) end
+		local h1, k1 = perna(sf, A, sf, k, ag)
+		local h2, k2 = perna(0, A, sf, k, ag)
+		local e1, e2 = alcance(h1 + vies, k1, incl, Lc), alcance(h2 + vies, k2, incl, Lc)
+		bob = e1 + (e2 - e1) * u + L3(0, 0.15, 0, k, ag) * math.sin(math.pi * math.clamp(u, 0, 1))
+	end
+	bob = bob - 2 * Lc
+	local s = (hipL - hipR) / (2 * A)                           -- -1..1, perna esquerda na frente = +1
+	local tw = L3(6, 10, 4, k, ag)
+	p.RootPos = v(0, bob, 0)
+	p.Root = v(incl, -tw * s, L3(3.5, 2, 1, k, ag) * (arL - arR))  -- gira com a perna da frente e cai pro lado da perna no ar
+	p.Waist = v(-L3(1, 4, 8, k, ag), tw * 1.6 * s, -L3(3.5, 2, 1, k, ag) * (arL - arR) * 0.6) -- ombro contra o quadril
+	p.Neck = v(-incl * 0.7, -tw * 0.6 * s, 0)
+	-- bracos opostos as pernas, cotovelo mais dobrado na corrida
+	local armA = L3(26, 58, 10, k, ag)
+	local frente = L3(4, 14, 24, k, ag)
+	p.LeftShoulder = v(-armA * s + frente, 0, -L3(5, 12, 10, k, ag))
+	p.RightShoulder = v(armA * s + frente, 0, L3(5, 12, 10, k, ag))
+	local elb = L3(14, 84, 70, k, ag)
+	p.LeftElbow = v(elb + L3(14, 20, 6, k, ag) * math.max(0, -s))
+	p.RightElbow = v(elb + L3(14, 20, 6, k, ag) * math.max(0, s))
+	p.LeftWrist = v(L3(4, -8, -18, k, ag)); p.RightWrist = v(L3(4, -8, -18, k, ag))
+	return p
+end
+-- distancia (studs) que o corpo anda em um ciclo inteiro (dois passos)
+local function tamanhoCiclo(pernaLen, k, ag)
+	local A, sf = gait(k, ag)
+	return 2 * pernaLen * math.sin(math.rad(A)) / sf
+end
+
+-- ================= acoes (keyframes) =================
+-- cada clip: entra (tempo do 1o key = mistura de entrada), sai (mistura de saida), keys {t, e, pose}
+local CLIPS = {}
+local function clip(nome, def)
+	-- completa juntas que faltam em algum key (repete o key anterior / seguinte)
+	local usadas = {}
+	for _, k in ipairs(def.keys) do for j in pairs(k.p) do usadas[j] = true end end
+	for i, k in ipairs(def.keys) do
+		for j in pairs(usadas) do
+			if k.p[j] == nil then
+				local achou = nil
+				for b = i - 1, 1, -1 do if def.keys[b].p[j] then achou = def.keys[b].p[j]; break end end
+				if not achou then for f = i + 1, #def.keys do if def.keys[f].p[j] then achou = def.keys[f].p[j]; break end end end
+				k.p[j] = achou
+			end
+		end
+	end
+	def.mask = usadas
+	def.fim = def.keys[#def.keys].t
+	def.eventos = def.eventos or {}
+	CLIPS[nome] = def
+end
+local function pernas(h, k, a) return {LeftHip = v(h), RightHip = v(h), LeftKnee = v(k), RightKnee = v(k), LeftAnkle = v(a), RightAnkle = v(a)} end
+local function junta(...) local r = {} for _, t in ipairs({...}) do for k, x in pairs(t) do r[k] = x end end return r end
+
+clip("pegar", {entra = 0.3, sai = 0.35, eventos = {{t = 0.66, nome = "pega"}}, keys = {
+	{t = 0.3, e = "out", p = junta(pernas(6, -12, 6), {RootPos = v(0, -0.1), Root = v(-4), Waist = v(-6), Neck = v(-28),
+		RightShoulder = v(15, 0, 8), RightElbow = v(20), RightWrist = v(0), LeftShoulder = v(5, 0, -8), LeftElbow = v(15)})},
+	{t = 0.62, e = "inout", p = {RootPos = v(0, -0.95), Root = v(-22), Waist = v(-18), Neck = v(-18),
+		LeftHip = v(62), RightHip = v(48), LeftKnee = v(-92), RightKnee = v(-80), LeftAnkle = v(30), RightAnkle = v(32),
+		RightShoulder = v(78, 0, 6), RightElbow = v(12), RightWrist = v(-10), LeftShoulder = v(25, 0, -25), LeftElbow = v(35)}},
+	{t = 0.8, e = "out", p = {RootPos = v(0, -0.88), RightElbow = v(32), Neck = v(-22)}},
+	{t = 1.15, e = "backout", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0.05), Root = v(4), Waist = v(4), Neck = v(-12),
+		RightShoulder = v(45, 0, 5), RightElbow = v(85), RightWrist = v(5), LeftShoulder = v(10, 0, -8), LeftElbow = v(20)})},
+	{t = 1.5, e = "inout", p = {RootPos = v(0, 0), Root = v(0), Waist = v(2), Neck = v(-6)}},
+}})
+
+clip("comemorar", {entra = 0.2, sai = 0.4, keys = {
+	{t = 0.2, e = "out", p = junta(pernas(14, -28, 14), {RootPos = v(0, -0.3), Root = v(-6), Waist = v(-6), Neck = v(-10),
+		RightShoulder = v(35, 0, 5), RightElbow = v(95), RightWrist = v(0), LeftShoulder = v(10, 0, -10), LeftElbow = v(40)})},
+	{t = 0.5, e = "backout", p = junta(pernas(0, -3, -12), {RootPos = v(0, 0.25), Root = v(6), Waist = v(8), Neck = v(18),
+		RightShoulder = v(170, 0, 12), RightElbow = v(8), RightWrist = v(-10), LeftShoulder = v(30, 0, -55), LeftElbow = v(20)})},
+	{t = 0.75, e = "inout", p = {RootPos = v(0, 0.1), RightShoulder = v(160, 0, 16), LeftShoulder = v(26, 0, -62), Neck = v(14)}},
+	{t = 1.0, e = "inout", p = {RootPos = v(0, 0.25), RightShoulder = v(172, 0, 10), LeftShoulder = v(32, 0, -50), Neck = v(20)}},
+	{t = 1.35, e = "inout", p = {RootPos = v(0, 0.18), RightShoulder = v(168, 0, 12), Neck = v(16)}},
+}})
+
+clip("apontar", {entra = 0.18, sai = 0.3, keys = {
+	{t = 0.18, e = "out", p = {Waist = v(0, -14), Neck = v(0, 6), RightShoulder = v(25, 0, 12), RightElbow = v(70), RightWrist = v(0),
+		LeftShoulder = v(-8, 0, -30), LeftElbow = v(90)}},
+	{t = 0.4, e = "backout", p = {Waist = v(-4, 14), Neck = v(-4, -10), RightShoulder = v(90, 0, 4), RightElbow = v(4), RightWrist = v(-6),
+		LeftShoulder = v(-12, 0, -38), LeftElbow = v(100)}},
+	{t = 0.58, e = "inout", p = {RightShoulder = v(82, 0, 4), RightElbow = v(10), Neck = v(-6, -10, 3)}},
+	{t = 0.74, e = "inout", p = {RightShoulder = v(93, 0, 3), RightElbow = v(2), Neck = v(-2, -10, -3)}},
+	{t = 0.9, e = "inout", p = {RightShoulder = v(84, 0, 4), RightElbow = v(10), Neck = v(-6, -10, 3)}},
+	{t = 1.06, e = "inout", p = {RightShoulder = v(91, 0, 4), RightElbow = v(3), Neck = v(-3, -10, 0)}},
+	{t = 1.7, e = "inout", p = {RightShoulder = v(88, 0, 4), RightElbow = v(5)}},
+}})
+
+clip("susto", {entra = 0.08, sai = 0.3, keys = {
+	{t = 0.08, e = "out", p = junta(pernas(22, -42, 20), {RootPos = v(0, -0.35), Root = v(-6), Waist = v(-10), Neck = v(-12),
+		LeftShoulder = v(35, 0, -25), RightShoulder = v(35, 0, 25), LeftElbow = v(95), RightElbow = v(95), LeftWrist = v(0), RightWrist = v(0)})},
+	{t = 0.3, e = "out", p = {RootPos = v(0, 2.4), Root = v(12), Waist = v(10), Neck = v(25),
+		LeftHip = v(55), RightHip = v(35), LeftKnee = v(-95), RightKnee = v(-60), LeftAnkle = v(20), RightAnkle = v(20),
+		LeftShoulder = v(150, 0, -45), RightShoulder = v(155, 0, 40), LeftElbow = v(15), RightElbow = v(15)}},
+	{t = 0.5, e = "inout", p = {RootPos = v(0, 2.1), Neck = v(18), LeftHip = v(40), RightHip = v(50), LeftKnee = v(-70), RightKnee = v(-85),
+		LeftShoulder = v(138, 0, -58), RightShoulder = v(142, 0, 55)}},
+	{t = 0.72, e = "ein", p = junta(pernas(50, -95, 40), {RootPos = v(0, -0.65), Root = v(-12), Waist = v(-10), Neck = v(-5),
+		LeftShoulder = v(45, 0, -50), RightShoulder = v(45, 0, 50), LeftElbow = v(40), RightElbow = v(40)})},
+	{t = 1.0, e = "backout", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0), Root = v(3), Waist = v(2), Neck = v(4),
+		LeftShoulder = v(15, 0, -20), RightShoulder = v(15, 0, 20), LeftElbow = v(50), RightElbow = v(50)})},
+}})
+
+clip("olharLados", {entra = 0.35, sai = 0.25, keys = {
+	{t = 0.35, e = "out", p = {Neck = v(0, 55), Waist = v(0, 22)}},
+	{t = 1.0, e = "inout", p = {Neck = v(-5, 58), Waist = v(0, 24)}},
+	{t = 1.4, e = "inout", p = {Neck = v(0, -60), Waist = v(0, -24)}},
+	{t = 2.0, e = "inout", p = {Neck = v(-5, -62), Waist = v(0, -25)}},
+	{t = 2.4, e = "inout", p = {Neck = v(0, 0), Waist = v(0, 0)}},
+}})
+
+clip("acenar", {entra = 0.3, sai = 0.35, keys = {
+	{t = 0.3, e = "backout", p = {RightShoulder = v(0, 0, 160), RightElbow = v(30), Neck = v(0, 0, 8), Waist = v(0, 0, -3)}},
+	{t = 0.5, e = "inout", p = {RightShoulder = v(0, 0, 140), RightElbow = v(42)}},
+	{t = 0.7, e = "inout", p = {RightShoulder = v(0, 0, 162), RightElbow = v(28)}},
+	{t = 0.9, e = "inout", p = {RightShoulder = v(0, 0, 140), RightElbow = v(42)}},
+	{t = 1.1, e = "inout", p = {RightShoulder = v(0, 0, 162), RightElbow = v(28)}},
+	{t = 1.35, e = "inout", p = {RightShoulder = v(0, 0, 155), RightElbow = v(32)}},
+}})
+
+clip("conversa", {entra = 0.3, sai = 0.35, keys = {
+	{t = 0.3, e = "out", p = {RightShoulder = v(30, 0, 10), RightElbow = v(75), RightWrist = v(-10), LeftShoulder = v(4, 0, -7), LeftElbow = v(14), Neck = v(-4, 8)}},
+	{t = 0.7, e = "inout", p = {RightShoulder = v(40, 0, 22), RightElbow = v(55), Neck = v(4, 6, 3)}},
+	{t = 1.1, e = "inout", p = {LeftShoulder = v(32, 0, -15), LeftElbow = v(70), RightShoulder = v(20, 0, 8), RightElbow = v(40), Neck = v(-5, -4)}},
+	{t = 1.5, e = "inout", p = {LeftShoulder = v(38, 0, -25), LeftElbow = v(55), Neck = v(3, -6, -3)}},
+	{t = 1.9, e = "inout", p = {LeftShoulder = v(10, 0, -8), LeftElbow = v(20), RightShoulder = v(8, 0, 7), RightElbow = v(15), Neck = v(0, 0)}},
+}})
+
+clip("rir", {entra = 0.2, sai = 0.3, keys = {
+	{t = 0.2, e = "out", p = {Neck = v(18), Waist = v(8), LeftShoulder = v(5, 0, -10), RightShoulder = v(5, 0, 10), LeftElbow = v(30), RightElbow = v(30)}},
+	{t = 0.35, e = "inout", p = {Neck = v(10), Waist = v(4), LeftShoulder = v(5, 0, -15), RightShoulder = v(5, 0, 15)}},
+	{t = 0.5, e = "inout", p = {Neck = v(20), Waist = v(9), LeftShoulder = v(5, 0, -10), RightShoulder = v(5, 0, 10)}},
+	{t = 0.65, e = "inout", p = {Neck = v(10), Waist = v(4), LeftShoulder = v(5, 0, -15), RightShoulder = v(5, 0, 15)}},
+	{t = 0.8, e = "inout", p = {Neck = v(18), Waist = v(8)}},
+	{t = 1.1, e = "inout", p = {Neck = v(-10), Waist = v(-6), LeftElbow = v(70), RightElbow = v(70)}},
+	{t = 1.4, e = "inout", p = {Neck = v(0), Waist = v(0), LeftElbow = v(20), RightElbow = v(20)}},
+}})
+
+local POSTURAS = {
+	segurarOvo = {RightShoulder = v(42, 0, 6), RightElbow = v(88), RightWrist = v(5)},
+	-- ovo grande abracado na frente do peito com os dois bracos (firme na corrida: substitui o balanco dos bracos)
+	carregarOvo = {LeftShoulder = v(30, 0, 22), RightShoulder = v(30, 0, -22), LeftElbow = v(50), RightElbow = v(50), LeftWrist = v(-8), RightWrist = v(-8)},
+	maoNaCintura = {LeftShoulder = v(-12, 0, -38), LeftElbow = v(100), RightShoulder = v(-12, 0, 38), RightElbow = v(100)},
+}
+
+local MODOS = { -- velocidade (studs/s), aceleracao, freio, marcha (0 andar 1 correr), agachado
+	andar = {vel = 4.6, acel = 8, freio = 8, k = 0, ag = 0},
+	correr = {vel = 19, acel = 26, freio = 26, k = 1, ag = 0},
+	turbo = {vel = 34, acel = 40, freio = 40, k = 1, ag = 0}, -- quem upou velocidade na esteira
+	fininho = {vel = 2.8, acel = 6, freio = 6, k = 0, ag = 1},
+}
+
+-- ================= mistura =================
+local function aplica(base, pose, w, mask)
+	if w <= 0.0001 then return end
+	for _, j in ipairs(JUNTAS) do
+		if (not mask or mask[j]) and pose[j] then base[j] = (base[j] or ZERO):Lerp(pose[j], w) end
+	end
+	if (not mask or mask.RootPos) and pose.RootPos then base.RootPos = (base.RootPos or ZERO):Lerp(pose.RootPos, w) end
+end
+local function amostra(c, t)
+	local ks = c.keys
+	if t <= ks[1].t then return ks[1].p end
+	for i = 2, #ks do
+		if t <= ks[i].t then
+			local a, b = ks[i - 1], ks[i]
+			local u = (E[b.e or "inout"])((t - a.t) / (b.t - a.t))
+			local r = {}
+			for j in pairs(c.mask) do r[j] = a.p[j]:Lerp(b.p[j], u) end
+			return r
+		end
+	end
+	return ks[#ks].p
+end
+
+-- ================= ator =================
+local ATORES = {}
+
+local C0ORIG = setmetatable({}, {__mode = "k"})
+function Anim:_achaJuntas(avisar)
+	local model = self.model
+	self.motores = {}
+	local nAC = 0
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Motor6D") then
+			local j = (d.Part1 and JUNTA_DA_PECA[d.Part1.Name]) or (MOLA[d.Name] and d.Name)
+			if j and not self.motores[j] then self.motores[j] = d end
+		elseif d:IsA("AnimationConstraint") then nAC = nAC + 1 end
+	end
+	self.c0 = {}
+	local nJ = 0
+	for j, m in pairs(self.motores) do
+		if not C0ORIG[m] then C0ORIG[m] = m.C0 end -- C0 de fabrica (antes de eu mexer)
+		self.c0[j] = C0ORIG[m]; nJ = nJ + 1
+	end
+	if avisar or nJ ~= self.nJuntas then
+		if nJ < 15 then warn("[ANIM] " .. model.Name .. ": " .. nJ .. " juntas Motor6D de 15, " .. nAC .. " AnimationConstraint (vou procurar de novo)")
+		elseif not avisar then print("[ANIM] " .. model.Name .. ": achei as 15 juntas") end
+	end
+	self.nJuntas = nJ
+	self.proxBusca = 0.5
+end
+
+function Anim.novo(model, semente)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp then return nil end
+	local self = setmetatable({}, Anim)
+	self.model, self.hum, self.hrp = model, hum, hrp
+	self.cab = model:FindFirstChild("Head")
+	self.maoD = model:FindFirstChild("RightHand")
+	self:_achaJuntas(true)
+	local an = hum:FindFirstChildOfClass("Animator"); if an then an:Destroy() end
+	local sc = model:FindFirstChild("Animate"); if sc then sc:Destroy() end
+	hrp.Anchored = true
+	self.altura = hum.HipHeight + hrp.Size.Y / 2
+	self.perna = math.max(hum.HipHeight, 1)
+	self.chao = 0
+	local cf = hrp.CFrame
+	self.pos = V3(cf.Position.X, 0, cf.Position.Z)
+	local lv = cf.LookVector
+	self.yaw = math.atan2(-lv.X, -lv.Z); self.yawAlvo = self.yaw; self.yawVel = 0
+	self.vel, self.acel, self.fase, self.wLoc = 0, 0, math.random(), 0
+	self.k, self.ag, self.kAlvo, self.agAlvo = 0, 0, 0, 0
+	self.semente = semente or math.random() * 1000
+	self.t = math.random() * 10
+	self.acoes, self.posturas = {}, {}
+	self.mola = {}
+	for _, j in ipairs(JUNTAS) do self.mola[j] = {a = ZERO, v = ZERO} end
+	self.olN, self.olT, self.olP = {a = 0, v = 0}, {a = 0, v = 0}, {a = 0, v = 0}
+	self.rootPos = ZERO
+	table.insert(ATORES, self)
+	return self
+end
+
+function Anim:cabeca()
+	if self.cab then return self.cab.Position end
+	return self.pos + V3(0, self.altura * 2, 0)
+end
+function Anim:colocar(pos, yaw)
+	self.pos = V3(pos.X, 0, pos.Z); self.vel = 0; self.rota = nil
+	if yaw then self.yaw = yaw; self.yawAlvo = yaw; self.yawVel = 0 end
+end
+function Anim:yawPara(alvo)
+	local d = alvo - self.pos
+	return math.atan2(-d.X, -d.Z)
+end
+-- gira o corpo pra um ponto (ou outro ator). espera=true segura o script ate terminar
+function Anim:virarPara(alvo, espera)
+	if type(alvo) == "table" then alvo = alvo.pos end
+	self.yawAlvo = self:yawPara(alvo)
+	if espera then
+		local t0 = os.clock()
+		while math.abs(angulo(self.yawAlvo - self.yaw)) > 0.08 and os.clock() - t0 < 1.5 do task.wait() end
+	end
+end
+-- anda/corre por uma lista de pontos. modo: "andar", "correr" ou "fininho". Segura o script ate chegar.
+function Anim:irPara(pontos, modo, naoEspera)
+	local cfg = MODOS[modo or "andar"]
+	self.cfg = cfg; self.kAlvo = cfg.k; self.agAlvo = cfg.ag
+	self.rota = pontos; self.rotaI = 1
+	if naoEspera then return end
+	while self.rota == pontos do task.wait() end
+end
+-- olhar: Vector3, outro ator, funcao que devolve Vector3, ou nil pra parar de olhar
+function Anim:olhar(alvo) self.olharAlvo = alvo end
+function Anim:postura(nome, ligar)
+	local ps = self.posturas[nome]
+	if not ps then ps = {pose = POSTURAS[nome], w = 0, alvo = 0}; self.posturas[nome] = ps end
+	ps.alvo = ligar and 1 or 0
+end
+-- toca uma acao. opts: async (nao espera), eventos {nome = funcao}, segurar (fica no ultimo quadro ate pararAcao)
+function Anim:acao(nome, opts)
+	opts = opts or {}
+	local c = CLIPS[nome]
+	if not c then warn("acao nao existe: " .. tostring(nome)); return end
+	for _, a in ipairs(self.acoes) do if a.clip.mask and a.nome ~= nome then
+		-- se outra acao usa as mesmas juntas, ela sai suave
+		for j in pairs(c.mask) do if a.clip.mask[j] then a.parando = true; break end end
+	end end
+	local entrada = {nome = nome, clip = c, t = 0, feitos = {}, cb = opts.eventos, segurar = opts.segurar, wStop = 1}
+	table.insert(self.acoes, entrada)
+	if not opts.async then while not entrada.pronto do task.wait() end end
+	return entrada
+end
+function Anim:pararAcao(nome)
+	for _, a in ipairs(self.acoes) do if a.nome == nome then a.parando = true end end
+end
+-- ================= expressoes do rosto =================
+-- Cabeca dinamica (FaceControls): mexe os musculos do rosto.
+-- Cabeca classica: esconde o decal "face" e desenha o rosto por cima com SurfaceGui (sem imagem nenhuma).
+local FC = {
+	normal = {},
+	feliz = {LeftLipCornerPuller = 0.9, RightLipCornerPuller = 0.9, LeftCheekRaiser = 0.6, RightCheekRaiser = 0.6, JawDrop = 0.12},
+	susto = {JawDrop = 0.75, LeftEyeUpperLidRaiser = 1, RightEyeUpperLidRaiser = 1, LeftInnerBrowRaiser = 0.9, RightInnerBrowRaiser = 0.9, LeftOuterBrowRaiser = 0.9, RightOuterBrowRaiser = 0.9, Funneler = 0.3},
+	raiva = {LeftBrowLowerer = 1, RightBrowLowerer = 1, Corrugator = 0.8, LeftNoseWrinkler = 0.5, RightNoseWrinkler = 0.5, LipPresser = 0.5, LeftLipCornerDown = 0.4, RightLipCornerDown = 0.4},
+	medo = {LeftInnerBrowRaiser = 1, RightInnerBrowRaiser = 1, Corrugator = 0.5, LeftLipStretcher = 0.7, RightLipStretcher = 0.7, JawDrop = 0.3, LeftEyeUpperLidRaiser = 0.7, RightEyeUpperLidRaiser = 0.7},
+	triste = {LeftInnerBrowRaiser = 0.9, RightInnerBrowRaiser = 0.9, LeftLipCornerDown = 0.8, RightLipCornerDown = 0.8, Corrugator = 0.4, EyesLookDown = 0.4},
+	malandro = {LeftLipCornerPuller = 1, RightLipCornerPuller = 0.2, LeftCheekRaiser = 0.4, RightBrowLowerer = 0.5, LeftOuterBrowRaiser = 0.5, RightEyeClosed = 0.3},
+	gritando = {JawDrop = 1, LeftUpperLipRaiser = 0.6, RightUpperLipRaiser = 0.6, LeftBrowLowerer = 0.7, RightBrowLowerer = 0.7, LeftLipStretcher = 0.5, RightLipStretcher = 0.5},
+	dormindo = {LeftEyeClosed = 1, RightEyeClosed = 1},
+}
+-- rosto desenhado (cabeca classica): olhos, sobrancelhas e boca por tipo
+local DESENHO = {
+	normal = nil,
+	feliz = {olho = "ponto", sob = nil, boca = "sorriso"},
+	susto = {olho = "arregalado", sob = "alta", boca = "aberta"},
+	raiva = {olho = "ponto", sob = "brava", boca = "triste"},
+	medo = {olho = "arregalado", sob = "preocupada", boca = "tremida"},
+	triste = {olho = "ponto", sob = "preocupada", boca = "triste"},
+	malandro = {olho = "meio", sob = "uma", boca = "canto"},
+	gritando = {olho = "fechado", sob = "brava", boca = "grito"},
+	dormindo = {olho = "fechado", sob = nil, boca = "reta"},
+}
+local PRETO = Color3.fromRGB(20, 20, 20)
+local function disco(pai, cx, cy, w, h, cor)
+	local f = Instance.new("Frame"); f.AnchorPoint = Vector2.new(0.5, 0.5); f.Position = UDim2.fromScale(cx, cy); f.Size = UDim2.fromScale(w, h)
+	f.BackgroundColor3 = cor or PRETO; f.BorderSizePixel = 0
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+	f.Parent = pai; return f
+end
+local function barra(pai, cx, cy, w, h, rot)
+	local f = Instance.new("Frame"); f.AnchorPoint = Vector2.new(0.5, 0.5); f.Position = UDim2.fromScale(cx, cy); f.Size = UDim2.fromScale(w, h)
+	f.BackgroundColor3 = PRETO; f.BorderSizePixel = 0; f.Rotation = rot or 0
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+	f.Parent = pai; return f
+end
+-- arco: so a metade de baixo (sorriso) ou de cima (triste) de um circulo com contorno
+local function arco(pai, cx, cy, w, h, baixo, rot)
+	local caixa = Instance.new("Frame"); caixa.AnchorPoint = Vector2.new(0.5, 0.5); caixa.Position = UDim2.fromScale(cx, cy)
+	caixa.Size = UDim2.fromScale(w, h); caixa.BackgroundTransparency = 1; caixa.ClipsDescendants = true; caixa.Rotation = rot or 0; caixa.Parent = pai
+	local c = Instance.new("Frame"); c.Size = UDim2.fromScale(1, 2); c.Position = UDim2.fromScale(0, baixo and -1 or 0)
+	c.BackgroundTransparency = 1
+	local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.5, 0); uc.Parent = c
+	local st = Instance.new("UIStroke"); st.Thickness = 9; st.Color = PRETO; st.Parent = c
+	c.Parent = caixa
+	return caixa
+end
+local function desenha(raiz, d)
+	for _, ch in ipairs(raiz:GetChildren()) do ch:Destroy() end
+	-- olhos
+	for _, lado in ipairs({-1, 1}) do
+		local x = 0.5 + lado * 0.17
+		if d.olho == "ponto" then disco(raiz, x, 0.42, 0.11, 0.17)
+		elseif d.olho == "arregalado" then
+			disco(raiz, x, 0.41, 0.2, 0.26, Color3.fromRGB(255, 255, 255))
+			local b = disco(raiz, x, 0.41, 0.2, 0.26, PRETO); b.BackgroundTransparency = 1
+			local st = Instance.new("UIStroke"); st.Thickness = 6; st.Color = PRETO; st.Parent = b
+			disco(raiz, x, 0.42, 0.07, 0.09)
+		elseif d.olho == "meio" then
+			if lado < 0 then disco(raiz, x, 0.43, 0.11, 0.12) else barra(raiz, x, 0.44, 0.13, 0.04, 0) end
+		elseif d.olho == "fechado" then
+			arco(raiz, x, 0.42, 0.14, 0.07, d.boca ~= "grito")
+		end
+	end
+	-- sobrancelhas
+	for _, lado in ipairs({-1, 1}) do
+		local x = 0.5 + lado * 0.17
+		if d.sob == "brava" then barra(raiz, x, 0.25, 0.17, 0.045, lado * 22)
+		elseif d.sob == "preocupada" then barra(raiz, x, 0.25, 0.17, 0.045, -lado * 20)
+		elseif d.sob == "alta" then barra(raiz, x, 0.2, 0.16, 0.04, -lado * 8)
+		elseif d.sob == "uma" and lado > 0 then barra(raiz, x, 0.24, 0.17, 0.045, 14) end
+	end
+	-- boca
+	if d.boca == "sorriso" then arco(raiz, 0.5, 0.7, 0.42, 0.18, true)
+	elseif d.boca == "triste" then arco(raiz, 0.5, 0.78, 0.32, 0.12, false)
+	elseif d.boca == "aberta" then disco(raiz, 0.5, 0.74, 0.16, 0.2)
+	elseif d.boca == "grito" then
+		disco(raiz, 0.5, 0.74, 0.32, 0.3)
+		disco(raiz, 0.5, 0.82, 0.16, 0.08, Color3.fromRGB(230, 80, 90))
+	elseif d.boca == "tremida" then
+		for i = 0, 3 do barra(raiz, 0.38 + i * 0.08, 0.75 + ((i % 2 == 0) and -0.015 or 0.015), 0.09, 0.035, (i % 2 == 0) and 25 or -25) end
+	elseif d.boca == "canto" then arco(raiz, 0.56, 0.7, 0.3, 0.13, true, -12)
+	elseif d.boca == "reta" then barra(raiz, 0.5, 0.74, 0.2, 0.035, 0) end
+end
+-- ================= simbolos estilo anime (os desenhos do Sam) =================
+-- Os simbolos NAO sao desenhados no jogo: ficam feios feitos por codigo. O kit so anota no Output o momento,
+-- o personagem e o desenho (arquivo da pasta simbolos/ do projeto), e o desenho entra na edicao do video.
+-- Ex.: [MARCA] 12.4s Sam irritado.png
+-- Se um dia os desenhos forem enviados pro Roblox, ponha o id em IMAGEM_SIMBOLO (ex.: irritado = 1234567) que ele
+-- aparece em cima da cabeca no jogo tambem.
+local IMAGEM_SIMBOLO = {}
+local SIMBOLO_DA_EXPRESSAO = {raiva = "irritado", susto = "exclamacao", gritando = "susto_tracos", medo = "gotas_suor",
+	triste = "linhas_tristeza", feliz = "coracoes", dormindo = "zzz", malandro = nil}
+Anim.SIMBOLO_DA_EXPRESSAO = SIMBOLO_DA_EXPRESSAO
+
+-- relogio da cena: o Diretor chama Anim.claquete() no comeco (tela pisca branco). As marcas contam a partir dali.
+local inicioCena = nil
+function Anim.claquete()
+	inicioCena = os.clock()
+	print("[MARCA] 0.0s CLAQUETE (tela branca: alinhe o video aqui)")
+end
+function Anim.marca(quem, texto)
+	if not inicioCena then return end
+	print(string.format("[MARCA] %.1fs %s %s", os.clock() - inicioCena, quem, texto))
+end
+
+-- marca um simbolo pra edicao (so de quem tem .marcar = true, os principais da cena)
+function Anim:simbolo(nome, dur)
+	if self.guiSimbolo then self.guiSimbolo:Destroy(); self.guiSimbolo = nil end
+	if not nome then return end
+	if self.marcar then Anim.marca(self.nome or self.model.Name, nome .. ".png") end
+	local id = IMAGEM_SIMBOLO[nome]
+	local cab = self.cab
+	if not (id and cab) then return end
+	local bb = Instance.new("BillboardGui"); bb.Name = "Simbolo"; bb.Size = UDim2.fromScale(2.2, 2.2); bb.StudsOffset = Vector3.new(1.1, 2.2, 0)
+	bb.Adornee = cab; bb.LightInfluence = 0; bb.Parent = cab
+	local img = Instance.new("ImageLabel"); img.Size = UDim2.fromScale(1, 1); img.BackgroundTransparency = 1
+	img.Image = "rbxassetid://" .. tostring(id); img.Parent = bb
+	self.guiSimbolo = bb
+	local t0 = os.clock()
+	task.spawn(function()
+		while bb.Parent do
+			local t = os.clock() - t0
+			local e = math.min(1, t / 0.18)
+			local pop = e < 1 and (0.4 + 0.8 * e) or (1 + 0.06 * math.sin(t * 9))
+			bb.Size = UDim2.fromScale(2.2 * pop, 2.2 * pop)
+			if dur and t > dur then bb:Destroy(); break end
+			RunS.RenderStepped:Wait()
+		end
+	end)
+end
+
+-- cabeca que nao mostra rosto do Roblox (dinamica, furry, mascara): o atributo SemRosto no modelo tambem forca
+function Anim:semRosto()
+	if self.model:GetAttribute("SemRosto") then return true end
+	local cab = self.cab
+	if not cab then return true end
+	if cab:FindFirstChildOfClass("FaceControls") then return true end
+	local face = cab:FindFirstChild("face")
+	return not (face and face:IsA("Decal"))
+end
+
+function Anim:expressao(nome)
+	nome = nome or "normal"
+	self.expr = nome
+	local cab = self.cab
+	if not cab then return end
+	if self:semRosto() then
+		-- sem rosto pra desenhar: tenta os musculos (cabeca dinamica) e mostra o simbolo
+		local fc = cab:FindFirstChildOfClass("FaceControls")
+		if fc then self.fc = fc; self.fcAlvo = FC[nome] or {} end
+		local sim = SIMBOLO_DA_EXPRESSAO[nome]
+		if sim then self:simbolo(sim, 2.5) elseif nome == "normal" then self:simbolo(nil) end
+		return
+	end
+	-- cabeca classica: o rosto desenhado aparece, e a marca vai pro Output tambem (pra por o simbolo na edicao)
+	local sim = SIMBOLO_DA_EXPRESSAO[nome]
+	if sim and self.marcar then Anim.marca(self.nome or self.model.Name, sim .. ".png") end
+	-- cabeca classica
+	local face = cab:FindFirstChild("face")
+	if not self.faceOrig and face and face:IsA("Decal") then self.faceOrig = face.Transparency end
+	local d = DESENHO[nome]
+	if not d then
+		if face and face:IsA("Decal") then face.Transparency = self.faceOrig or 0 end
+		if self.guiExpr then self.guiExpr.Enabled = false end
+		return
+	end
+	if face and face:IsA("Decal") then face.Transparency = 1 end
+	if not self.guiExpr then
+		local sg = Instance.new("SurfaceGui"); sg.Name = "Expressao"; sg.Face = Enum.NormalId.Front
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize = Vector2.new(200, 200); sg.LightInfluence = 1
+		sg.Adornee = cab; sg.Parent = cab
+		local raiz = Instance.new("Frame"); raiz.Name = "Rosto"; raiz.Size = UDim2.fromScale(1, 1); raiz.BackgroundTransparency = 1; raiz.Parent = sg
+		self.guiExpr = sg
+	end
+	self.guiExpr.Enabled = true
+	desenha(self.guiExpr.Rosto, d)
+end
+
+-- correr parado em cima de uma esteira (vel = velocidade da esteira, nil pra sair). alturaChao = altura da lona
+function Anim:naEsteira(vel, alturaChao)
+	self.esteiraVel = vel
+	if alturaChao then self.chao = alturaChao end
+	if vel then self.kAlvo = 1; self.agAlvo = 0 end
+end
+-- objeto (Model ancorado) preso na mao direita. offset em relacao a mao
+-- base: nil = mao direita; "peito" = preso no tronco (fica em pe e firme, como quem abraca o ovo)
+function Anim:segurar(obj, offset, base) self.segurando = obj and {obj = obj, off = offset or CFrame.new(), base = base} or nil end
+
+local function molaEsc(st, alvo, w, z, dt)
+	st.v = st.v + ((alvo - st.a) * w * w - st.v * 2 * z * w) * dt
+	st.a = st.a + st.v * dt
+end
+
+function Anim:_posOlhar()
+	local a = self.olharAlvo
+	if a == nil then return nil end
+	if typeof(a) == "Vector3" then return a end
+	if type(a) == "function" then return a() end
+	if type(a) == "table" and a.cabeca then return a:cabeca() end
+	return nil
+end
+
+function Anim:passo(dt)
+	self.t = self.t + dt
+	if self.nJuntas < 15 then
+		self.proxBusca = self.proxBusca - dt
+		if self.proxBusca <= 0 then self:_achaJuntas(false) end
+	end
+	local velAntes = self.vel
+	-- ===== movimento pela rota (acelera, freia antes de chegar, desacelera na curva) =====
+	if self.rota then
+		local cfg = self.cfg
+		local alvo = self.rota[self.rotaI]; alvo = V3(alvo.X, 0, alvo.Z)
+		local d = alvo - self.pos
+		local dist = d.Magnitude
+		if dist < 0.7 and self.rotaI < #self.rota then
+			self.rotaI = self.rotaI + 1
+			alvo = self.rota[self.rotaI]; alvo = V3(alvo.X, 0, alvo.Z)
+			d = alvo - self.pos; dist = d.Magnitude
+		end
+		local resto = dist
+		local ant = alvo
+		for i = self.rotaI + 1, #self.rota do local q = V3(self.rota[i].X, 0, self.rota[i].Z); resto = resto + (q - ant).Magnitude; ant = q end
+		local vAlvo = math.min(cfg.vel, math.sqrt(2 * cfg.freio * math.max(resto - 0.05, 0)))
+		if dist > 0.05 then
+			self.yawAlvo = math.atan2(-d.X, -d.Z)
+			local dif = math.abs(angulo(self.yawAlvo - self.yaw))
+			vAlvo = vAlvo * math.clamp(1 - (dif - 0.5) / 1.6, 0.15, 1)
+		end
+		if vAlvo > self.vel then self.vel = math.min(vAlvo, self.vel + cfg.acel * dt)
+		else self.vel = math.max(vAlvo, self.vel - cfg.freio * 1.6 * dt) end
+		if dist > 1e-3 then self.pos = self.pos + d.Unit * math.min(self.vel * dt, dist) end
+		if self.rotaI == #self.rota and dist < 0.12 then self.rota = nil end
+	else
+		self.vel = math.max(0, self.vel - 30 * dt)
+	end
+	-- ===== giro do corpo =====
+	local dif = angulo(self.yawAlvo - self.yaw)
+	local wg = self.vel > 0.5 and 9 or 7.5
+	self.yawVel = self.yawVel + (wg * wg * dif - 2 * 0.9 * wg * self.yawVel) * dt
+	self.yaw = self.yaw + self.yawVel * dt
+	-- ===== marcha =====
+	local su = 1 - math.exp(-5 * dt)
+	-- correr so vira corrida de verdade com velocidade (acelerando sai andando, freando volta a andar)
+	local vMarcha = self.esteiraVel or self.vel -- na esteira as pernas andam sem o corpo sair do lugar
+	local kVel = math.clamp((vMarcha - 4) / 9, 0, 1)
+	self.k = self.k + (math.min(self.kAlvo, kVel) - self.k) * (1 - math.exp(-7 * dt))
+	self.ag = self.ag + (self.agAlvo - self.ag) * su
+	local ciclo = tamanhoCiclo(self.perna, self.k, self.ag)
+	self.fase = (self.fase + vMarcha * dt / ciclo) % 1
+	local giroPasso = 0
+	if self.vel < 1 then giroPasso = math.clamp(math.abs(self.yawVel) / 4, 0, 0.45) end
+	if giroPasso > 0.02 then self.fase = (self.fase + math.abs(self.yawVel) * dt * 0.22) % 1 end
+	local wl = math.max(math.clamp(vMarcha / 2.2, 0, 1), giroPasso)
+	self.wLoc = self.wLoc + (wl - self.wLoc) * (1 - math.exp(-10 * dt))
+	local ac = (self.vel - velAntes) / math.max(dt, 1e-3)
+	self.acel = self.acel + (ac - self.acel) * (1 - math.exp(-6 * dt))
+	if self.vel < 0.05 and not self.rota and not self.esteiraVel then self.kAlvo = self.kAlvo * (1 - dt); self.agAlvo = self.agAlvo * (1 - 3 * dt) end
+
+	-- ===== camadas =====
+	local pose = pose_parado(self.t, self.semente)
+	if self.wLoc > 0.001 then aplica(pose, pose_locomocao(self.fase, self.k, self.ag, self.perna), self.wLoc) end
+	for _, ps in pairs(self.posturas) do
+		ps.w = ps.w + (ps.alvo - ps.w) * (1 - math.exp(-7 * dt))
+		aplica(pose, ps.pose, ps.w)
+	end
+	for i = #self.acoes, 1, -1 do
+		local a = self.acoes[i]
+		local c = a.clip
+		a.t = a.t + dt
+		local t = a.t
+		local wIn = c.entra > 0 and math.clamp(t / c.entra, 0, 1) or 1
+		local wOut = 1
+		if not a.segurar then wOut = math.clamp(1 - (t - c.fim) / c.sai, 0, 1) end
+		if a.parando then a.wStop = math.max(0, a.wStop - dt / 0.3) end
+		local w = E.sine(wIn) * E.sine(wOut) * E.sine(a.wStop)
+		aplica(pose, amostra(c, t), w, c.mask)
+		for _, ev in ipairs(c.eventos) do
+			if not a.feitos[ev.nome] and t >= ev.t then
+				a.feitos[ev.nome] = true
+				if a.cb and a.cb[ev.nome] then task.spawn(a.cb[ev.nome]) end
+			end
+		end
+		if (not a.segurar and t >= c.fim + c.sai) or a.wStop <= 0 then table.remove(self.acoes, i); a.pronto = true end
+		if a.segurar and t >= c.fim then a.pronto = true end
+	end
+	-- ===== olhar (olhos/cabeca primeiro, tronco depois) =====
+	local yawRel, pitch = 0, 0
+	local po = self:_posOlhar()
+	if po then
+		local d = po - self:cabeca()
+		yawRel = math.clamp(angulo(math.atan2(-d.X, -d.Z) - self.yaw), -1.75, 1.75)
+		pitch = math.clamp(math.atan2(d.Y, math.sqrt(d.X * d.X + d.Z * d.Z)), -0.7, 0.6)
+	end
+	molaEsc(self.olN, math.deg(yawRel), 15, 0.8, dt)
+	molaEsc(self.olT, math.deg(yawRel), 5.5, 0.9, dt)
+	molaEsc(self.olP, math.deg(pitch), 13, 0.8, dt)
+	local tronco = self.olT.a * 0.35
+	pose.Waist = (pose.Waist or ZERO) + v(self.olP.a * 0.2, tronco, 0)
+	pose.Neck = (pose.Neck or ZERO) + v(self.olP.a * 0.75, math.clamp(self.olN.a - tronco, -75, 75), 0)
+	-- ===== bem rapido (turbo): corpo mais deitado pra frente =====
+	if self.vel > 22 then pose.Root = (pose.Root or ZERO) + v(-math.clamp((self.vel - 22) * 0.6, 0, 7), 0, 0) end
+	-- ===== inclinacoes: acelerar/frear (frente/tras) e curva (pro lado de dentro) =====
+	pose.Root = (pose.Root or ZERO) + v(math.clamp(-self.acel * 0.9, -12, 12), 0, math.clamp(self.yawVel * self.vel * 0.35, -12, 12))
+
+	-- ===== molas -> juntas =====
+	local n = math.max(1, math.ceil(dt / (1 / 120)))
+	local h = dt / n
+	for _, j in ipairs(JUNTAS) do
+		local st, pm = self.mola[j], MOLA[j]
+		local alvo = pose[j] or ZERO
+		for _ = 1, n do
+			local acc = (alvo - st.a) * (pm[1] * pm[1]) - st.v * (2 * pm[2] * pm[1])
+			st.v = st.v + acc * h
+			st.a = st.a + st.v * h
+		end
+	end
+	self.rootPos = self.rootPos:Lerp(pose.RootPos or ZERO, 1 - math.exp(-30 * dt))
+	for _, j in ipairs(JUNTAS) do
+		local m = self.motores[j]
+		if m then
+			local a = self.mola[j].a
+			local cf = CFrame.fromEulerAnglesYXZ(rad(a.X), rad(a.Y), rad(a.Z))
+			if j == "Root" then cf = CFrame.new(self.rootPos) * cf end
+			m.C0 = self.c0[j] * cf
+			m.Transform = CFrame.identity
+		end
+	end
+	self.hrp.CFrame = CFrame.new(self.pos.X, self.chao + self.altura, self.pos.Z) * CFrame.Angles(0, self.yaw, 0)
+	-- rosto (cabeca dinamica): cada musculo vai suave pro valor da expressao
+	if self.fc and self.fcAlvo then
+		local k = 1 - math.exp(-14 * dt)
+		self.fcAtual = self.fcAtual or {}
+		local todos = {}
+		for nomeM in pairs(self.fcAtual) do todos[nomeM] = true end
+		for nomeM in pairs(self.fcAlvo) do todos[nomeM] = true end
+		for nomeM in pairs(todos) do
+			local atual = self.fcAtual[nomeM] or 0
+			local novo = atual + ((self.fcAlvo[nomeM] or 0) - atual) * k
+			if math.abs(novo) < 0.001 and not self.fcAlvo[nomeM] then self.fcAtual[nomeM] = nil; novo = 0 else self.fcAtual[nomeM] = novo end
+			pcall(function() self.fc[nomeM] = novo end)
+		end
+	end
+end
+
+-- ===== loop global =====
+local ligado = false
+function Anim.ligar()
+	if ligado then return end
+	ligado = true
+	local quadros = 0
+	task.delay(3, function()
+		local nomes = {}
+		for _, a in ipairs(ATORES) do table.insert(nomes, a.model.Name .. "(" .. a.nJuntas .. ")") end
+		print("[ANIM] " .. quadros .. " quadros animados em 3 s, " .. #ATORES .. " atores: " .. table.concat(nomes, ", "))
+	end)
+	RunS.Stepped:Connect(function(_, dt)
+		dt = math.min(dt, 1 / 20)
+		quadros = quadros + 1
+		for i = #ATORES, 1, -1 do
+			local a = ATORES[i]
+			if a.model.Parent then
+				local ok, err = pcall(a.passo, a, dt)
+				if not ok then warn("[Anim] " .. a.model.Name .. ": " .. tostring(err)); table.remove(ATORES, i) end
+			else table.remove(ATORES, i) end
+		end
+	end)
+	-- objetos na mao: depois da fisica, antes da camera (sem atraso de 1 quadro)
+	RunS:BindToRenderStep("AnimSegurar", Enum.RenderPriority.Camera.Value - 1, function()
+		for _, a in ipairs(ATORES) do
+			local s = a.segurando
+			if s and s.obj.Parent then
+				local ref = (s.base == "peito") and (a.model:FindFirstChild("UpperTorso") or a.model:FindFirstChild("Torso")) or a.maoD
+				if ref then s.obj:PivotTo(ref.CFrame * s.off) end
+			end
+		end
+	end)
+end
+
+Anim.CLIPS = CLIPS
+Anim.angulo = angulo
+return Anim
+]]></ProtectedString></Properties></Item></Item>
+<Item class="StarterPlayer" referent="RBX13"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX12"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX3"><Properties><string name="Name">Diretor</string><ProtectedString name="Source"><![CDATA[-- Diretor: anima todo mundo por codigo (modulo Anim) e controla a camera. Grave com o OBS a partir do Play.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local RunS = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local Anim = require(RS:WaitForChild("Anim"))
+local V3 = Vector3.new
+
+-- ovo carregado: em pe (ponta pra cima), abracado na altura da barriga com os dois bracos.
+-- ajuste fino aqui: ALTURA sobe/desce o ovo (mais negativo = mais baixo), AFASTAR tira ele mais pra frente do corpo
+local OVO_ALTURA, OVO_AFASTAR = -1.0, 0.1
+local function carregarOvo(a, ovoM)
+	local c = ovoM.PrimaryPart
+	local t = a.model:FindFirstChild("UpperTorso") or a.model:FindFirstChild("Torso")
+	local prof = (t and t.Size.Z or 1) / 2 + (c and c.Size.Z or 2) / 2 * 0.8 + OVO_AFASTAR
+	a:segurar(ovoM, CFrame.new(0, OVO_ALTURA - (c and c.Size.Y or 2) * 0.08, -prof), "peito")
+	a:postura("carregarOvo", true)
+end
+local function soltarOvo(a)
+	a:segurar(nil)
+	a:postura("carregarOvo", false)
+end
+
+local cam = workspace.CurrentCamera
+pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false) end)
+cam.CameraType = Enum.CameraType.Scriptable
+cam.CFrame = CFrame.lookAt(V3(0, 60, 130), V3(0, 0, 30))
+
+print("[DIRETOR] esperando o Sam e a Mae carregarem...")
+while not RS:GetAttribute("Pronto") do task.wait(0.1) end
+local MODO = RS:GetAttribute("Modo") or "teste"
+local pasta = workspace:WaitForChild("Atores")
+local atores = {}
+local function liga(m)
+	if atores[m.Name] then return atores[m.Name] end
+	m:WaitForChild("HumanoidRootPart", 5)
+	local a = Anim.novo(m)
+	if a then atores[m.Name] = a else warn("[DIRETOR] nao deu pra animar " .. m.Name) end
+	return a
+end
+for _, m in ipairs(pasta:GetChildren()) do liga(m) end
+Anim.ligar()
+print("[DIRETOR] modo " .. MODO .. ", animando " .. #pasta:GetChildren() .. " atores (os outros entram quando carregarem)")
+
+-- ================= camera =================
+local tiro = nil
+local tremida = 0
+local function corte(s) s.t0 = os.clock(); s.inicio = nil; tiro = s end
+RunS:BindToRenderStep("CameraCena", Enum.RenderPriority.Camera.Value + 1, function()
+	local s = tiro
+	if not s then return end
+	local t = math.clamp((os.clock() - s.t0) / (s.dur or 1), 0, 1)
+	local e = 1 - (1 - t) ^ 3
+	local alvo = s.alvo()
+	local off = s.de:Lerp(s.para or s.de, e)
+	if s.rel then off = CFrame.Angles(0, s.rel.yaw, 0):VectorToWorldSpace(off) end
+	local mira = s.mira or V3(0, -0.3, 0)
+	if s.rel and s.miraRel then mira = CFrame.Angles(0, s.rel.yaw, 0):VectorToWorldSpace(mira) end
+	local cf = CFrame.lookAt(alvo + off, alvo + mira)
+	if tremida > 0 then cf = cf * CFrame.new((math.random() - 0.5) * tremida, (math.random() - 0.5) * tremida, 0) end
+	if s.suave and s.inicio then cam.CFrame = cam.CFrame:Lerp(cf, s.suave) else cam.CFrame = cf; s.inicio = true end
+	local f0 = s.f0 or 50
+	cam.FieldOfView = f0 + ((s.f1 or f0) - f0) * e
+end)
+
+local function voo(pontos, dur)
+	tiro = nil
+	for i = 1, #pontos - 1 do
+		local a, b = pontos[i], pontos[i + 1]
+		local ti = os.clock()
+		while true do
+			local t = math.clamp((os.clock() - ti) / dur, 0, 1)
+			local e = t * t * (3 - 2 * t)
+			cam.CFrame = CFrame.lookAt(a[1]:Lerp(b[1], e), a[2]:Lerp(b[2], e))
+			if t >= 1 then break end
+			RunS.RenderStepped:Wait()
+		end
+	end
+end
+
+-- ================= legenda (so no modo teste) =================
+-- (sem personagem o PlayerGui pode nao existir: a legenda nunca trava o roteiro, e sai no Output tambem)
+local rotulo = nil
+if MODO == "teste" then
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 2)
+	local gui = Instance.new("ScreenGui"); gui.Name = "Legenda"; gui.IgnoreGuiInset = true; gui.ResetOnSpawn = false
+	gui.Parent = pg or workspace.CurrentCamera
+	rotulo = Instance.new("TextLabel"); rotulo.Size = UDim2.new(1, 0, 0, 64); rotulo.Position = UDim2.new(0, 0, 0, 24)
+	rotulo.BackgroundTransparency = 1; rotulo.Font = Enum.Font.FredokaOne; rotulo.TextScaled = true
+	rotulo.TextColor3 = Color3.fromRGB(255, 230, 60); rotulo.TextStrokeTransparency = 0; rotulo.Text = ""; rotulo.Parent = gui
+end
+local function legenda(txt)
+	if rotulo then rotulo.Text = txt end
+	if MODO == "teste" and txt ~= "" then print("[TESTE] " .. txt) end
+end
+
+-- ================= figurantes vivos =================
+-- logica do Steal an Egg: quem upou velocidade na esteira rouba ovo dos bichos no corredor e leva correndo pro plot;
+-- no caminho outro jogador corre atras pra roubar (do plot ninguem pega, so pagando Robux).
+local ROTAS = {
+	fundo = {V3(22, 0, -930), V3(22, 0, -20), V3(40, 0, 28), V3(40, 0, 62)},
+	entrada = {V3(-30, 0, -170), V3(-30, 0, -12), V3(-40, 0, 28), V3(-40, 0, 62)},
+}
+local estado = {}
+local function ovoNoChao(m, pos)
+	local c = m.PrimaryPart
+	m:PivotTo(CFrame.new(pos + V3(0, c and c.Size.Y / 2 or 1, 0)))
+end
+local function rastro(a, ligar)
+	if not a.trilha then
+		local h = a.hrp
+		local a0 = Instance.new("Attachment"); a0.Position = V3(0, 1.1, 0); a0.Parent = h
+		local a1 = Instance.new("Attachment"); a1.Position = V3(0, -1.6, 0); a1.Parent = h
+		local tr = Instance.new("Trail"); tr.Attachment0 = a0; tr.Attachment1 = a1; tr.Lifetime = 0.35
+		tr.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 220, 255))
+		tr.Transparency = NumberSequence.new(0.35, 1); tr.LightEmission = 0.6; tr.FaceCamera = true; tr.Parent = h
+		a.trilha = tr
+	end
+	a.trilha.Enabled = ligar
+end
+local function carrega(a)
+	local m = a.model
+	local rota = ROTAS[m:GetAttribute("Rota") or ""]
+	local ovoM = workspace:WaitForChild("Mapa"):WaitForChild("OvoDe_" .. m.Name, 10)
+	if not (rota and ovoM) then return end
+	local st = {comOvo = false}; estado[m.Name] = st
+	local inicio, fim = rota[1], rota[#rota]
+	local ida, volta = {}, {}
+	for i = 2, #rota do table.insert(ida, rota[i]) end
+	for i = #rota - 1, 1, -1 do table.insert(volta, rota[i]) end
+	while m.Parent do
+		local noChao = inicio + V3(0, 0, -2.2) -- ovo do bicho, la pro fundo do corredor
+		ovoNoChao(ovoM, noChao)
+		a:virarPara(noChao, true)
+		a:expressao("malandro")
+		a:acao("pegar", {eventos = {pega = function() carregarOvo(a, ovoM); st.comOvo = true end}})
+		rastro(a, true)
+		a:irPara(ida, "turbo")
+		soltarOvo(a); st.comOvo = false; rastro(a, false)
+		ovoNoChao(ovoM, fim + V3(math.random(-6, 6), 0, math.random(-2, 4)))
+		a:expressao("feliz")
+		a:acao("comemorar")
+		task.wait(1 + math.random())
+		a:expressao("normal")
+		a:irPara(volta, "correr")
+		task.wait(1 + math.random() * 2)
+	end
+end
+local function persegue(a)
+	local m = a.model
+	local nomeAlvo = m:GetAttribute("Alvo") or ""
+	local esp = 0
+	while not (atores[nomeAlvo] and estado[nomeAlvo]) and esp < 30 do task.wait(0.5); esp = esp + 0.5 end
+	local alvo, st = atores[nomeAlvo], estado[nomeAlvo]
+	if not (alvo and st) then return end
+	local casa = a.pos
+	while m.Parent do
+		while not st.comOvo do
+			task.wait(0.3)
+			if math.random() < 0.03 then a:acao("olharLados") end
+		end
+		-- viu o ovo: aponta e corre atras, mas o outro upou mais velocidade e escapa
+		a:olhar(alvo); a:virarPara(alvo, true)
+		a:expressao("raiva")
+		a:acao("apontar")
+		local t0 = os.clock()
+		while st.comOvo and os.clock() - t0 < 6 do
+			a:irPara({alvo.pos}, "correr", true)
+			task.wait(0.25)
+		end
+		local dir = (alvo.pos - a.pos)
+		dir = dir.Magnitude > 0.1 and dir.Unit or V3(0, 0, 1)
+		a:irPara({a.pos + dir * 4}, "correr")
+		a:olhar(nil)
+		a:expressao("triste")
+		a:acao("olharLados")
+		task.wait(0.6)
+		a:expressao("normal")
+		a:irPara({casa}, "correr")
+		a:virarPara(casa + V3(0, 0, 10))
+		while st.comOvo do task.wait(0.3) end
+	end
+end
+-- esteira: corre parado, a velocidade sobe (+1 SPEED) e a lona anda junto
+local velEsteira = {}
+local function naEsteira(a)
+	local m = a.model
+	local i = m:GetAttribute("Esteira")
+	local est = workspace:WaitForChild("Mapa"):WaitForChild("Esteiras"):WaitForChild("Esteira_" .. tostring(i), 10)
+	if not est then return end
+	local c = est:GetAttribute("Centro") or a.pos
+	a:colocar(V3(c.X, 0, c.Z - 1), 0) -- virado pro painel (pro corredor)
+	local tela = est:FindFirstChild("Painel") and est.Painel:FindFirstChild("Tela") and est.Painel.Tela:FindFirstChild("Vel")
+	local mais = est:FindFirstChild("Mais") and est.Mais:FindFirstChildOfClass("TextLabel")
+	local speed = 16 + math.random(0, 60)
+	local info = {vel = 0, pop = -10}; velEsteira[i] = info
+	a:expressao("raiva") -- forca na esteira
+	while m.Parent do
+		local v = math.clamp(9 + (speed - 16) * 0.12, 9, 26)
+		info.vel = v
+		a:naEsteira(v, est:GetAttribute("AlturaLona") or 0.8)
+		if tela then tela.Text = "SPEED " .. speed end
+		if mais then mais.Text = "+1 SPEED" end
+		info.pop = os.clock()
+		task.wait(0.6 + math.random() * 0.4)
+		speed = speed + 1
+		if speed > 150 then speed = 16 end
+	end
+end
+-- lona das esteiras correndo e o "+1 SPEED" sumindo
+task.spawn(function()
+	local pasta = workspace:WaitForChild("Mapa"):WaitForChild("Esteiras", 15)
+	if not pasta then return end
+	local lista = {}
+	for _, est in ipairs(pasta:GetChildren()) do
+		local i = tonumber(string.match(est.Name, "%d+"))
+		local c = est:GetAttribute("Centro")
+		local listras = {}
+		for _, p in ipairs(est:GetChildren()) do if p.Name == "Listra" then table.insert(listras, {p = p, cf = p.CFrame}) end end
+		local mais = est:FindFirstChild("Mais") and est.Mais:FindFirstChildOfClass("TextLabel")
+		table.insert(lista, {i = i, c = c, listras = listras, mais = mais, off = 0})
+	end
+	RunS.RenderStepped:Connect(function(dt)
+		for _, e in ipairs(lista) do
+			local info = velEsteira[e.i]
+			local v = info and info.vel or 0
+			e.off = (e.off + v * dt) % 2
+			for _, l in ipairs(e.listras) do l.p.CFrame = l.cf + V3(0, 0, e.off) end
+			if e.mais then
+				local t = info and math.clamp((os.clock() - info.pop) / 0.7, 0, 1) or 1
+				e.mais.TextTransparency = t; e.mais.TextStrokeTransparency = t
+				e.mais.Position = UDim2.fromScale(0, -0.4 * t)
+			end
+		end
+	end)
+end)
+
+local function ambiente(a)
+	local m = a.model
+	local tipo = m:GetAttribute("Comportamento") or "parado"
+	if tipo == "carrega" then carrega(a); return end
+	if tipo == "persegue" then persegue(a); return end
+	if tipo == "esteira" then naEsteira(a); return end
+	task.wait(math.random() * 2)
+	if tipo == "anda" then
+		local A, B = m:GetAttribute("AndaA"), m:GetAttribute("AndaB")
+		if not (A and B) then return end
+		while m.Parent do
+			a:irPara({B}, "andar"); task.wait(0.8 + math.random() * 2)
+			if math.random() < 0.5 then a:acao("olharLados") end
+			a:irPara({A}, "andar"); task.wait(0.8 + math.random() * 2)
+		end
+	elseif tipo == "conversa" then
+		local nomePar = m:GetAttribute("Par") or ""
+		local esp = 0
+		while not atores[nomePar] and esp < 15 do task.wait(0.5); esp = esp + 0.5 end
+		local par = atores[nomePar]
+		if par then a:virarPara(par.pos); a:olhar(par) end
+		while m.Parent do
+			task.wait(1.2 + math.random() * 2.5)
+			local r = math.random()
+			if r < 0.55 then a:expressao(math.random() < 0.5 and "normal" or "feliz"); a:acao("conversa")
+			elseif r < 0.8 then a:expressao("feliz"); a:acao("rir") else
+				a:olhar(a.pos + V3(math.random(-20, 20), 4, math.random(-20, 20))); task.wait(1.2); a:olhar(par)
+			end
+		end
+	else
+		while m.Parent do
+			task.wait(2 + math.random() * 4)
+			local r = math.random()
+			if r < 0.4 then
+				a:olhar(a.pos + V3(math.random(-25, 25), math.random(2, 8), math.random(-25, 25))); task.wait(1.5 + math.random()); a:olhar(nil)
+			elseif r < 0.6 then a:acao("acenar")
+			elseif r < 0.85 then a:acao("olharLados")
+			end
+		end
+	end
+end
+for nome, a in pairs(atores) do
+	if a.model:GetAttribute("Papel") == "figurante" then task.spawn(ambiente, a) end
+end
+-- figurantes que terminarem de carregar depois ja entram animados
+pasta.ChildAdded:Connect(function(m)
+	task.wait(0.2)
+	local a = liga(m)
+	if a and m:GetAttribute("Papel") == "figurante" then task.spawn(ambiente, a) end
+end)
+
+-- ================= dragao: dorme (respira, Zzz), acorda e corre a galope =================
+local Dragao = {pos = V3(-14, 0, -556), yaw = math.rad(-90), vel = 0, fase = 0, acordado = false, lev = 0}
+task.spawn(function()
+	local dr = workspace:WaitForChild("Mapa"):WaitForChild("Guardiao", 15)
+	if not dr then return end
+	local ninho = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
+	Dragao.pos = V3(ninho.X, 0, ninho.Z)
+	local base0 = CFrame.new(ninho) * CFrame.Angles(0, math.rad(-90), 0)
+	Dragao.model = dr
+	local resp, pecas = {}, {}
+	local PULA = dr:GetAttribute("Pula") -- golem: o corpo todo anda aos pulos
+	local CABECA = {Cabeca = 1, Focinho = 1, FocinhoClaro = 1, Narina = 1, OlhoFechado = 1, OlhoAberto = 1, Pupila = 1, Bochecha = 1, Chifre = 1, ChifrePonta = 1, Orelha = 1}
+	for _, p in ipairs(dr:GetChildren()) do
+		if p:IsA("BasePart") and not p:GetAttribute("Fixo") then
+			local rel = base0:ToObjectSpace(p.CFrame)
+			local g = "corpo"
+			if PULA then g = "corpo"
+			elseif p.Name == "PataFrente" or (p.Name == "Garra" and rel.Position.Z < -8) then g = "frente"
+			elseif p.Name == "PeTras" or (p.Name == "Garra" and rel.Position.Z > -3) then g = "tras"
+			elseif p.Name == "Coxa" then g = "coxa"
+			elseif p.Name == "Rabo" or p.Name == "RaboCristal" then g = "rabo"
+			elseif CABECA[p.Name] then g = "cabeca" end
+			table.insert(pecas, {p = p, rel = rel, g = g})
+			if p:GetAttribute("Respira") then
+				local me = p:FindFirstChildOfClass("SpecialMesh"); if me then table.insert(resp, me) end
+			end
+		end
+	end
+	local cab = dr:FindFirstChild("Cabeca")
+	local z = cab and cab:FindFirstChild("Zzz")
+	local tl = z and z:FindFirstChildOfClass("TextLabel")
+	Dragao.cab = cab
+	function Dragao.cabeca() return cab and cab.Position or Dragao.pos + V3(0, 4, 0) end
+	function Dragao.acordar()
+		Dragao.acordado = true
+		if z then z.Enabled = false end
+		for _, x in ipairs(pecas) do
+			if x.p.Name == "OlhoFechado" then x.p.Transparency = 1 end
+			if x.p.Name == "OlhoAberto" or x.p.Name == "Pupila" then x.p.Transparency = 0 end
+		end
+		if cab then
+			-- o "!" entra na edicao (desenho do Sam), aqui so marca o momento
+			Anim.marca("Guardiao", "exclamacao.png")
+		end
+	end
+	function Dragao.correr(pontos, vel) Dragao.rota = pontos; Dragao.rotaI = 1; Dragao.velMax = vel or 36 end
+	-- poeira/neve levantando debaixo dele
+	local poeira = Instance.new("ParticleEmitter"); poeira.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	poeira.Rate = 0; poeira.Lifetime = NumberRange.new(0.8, 1.4); poeira.Speed = NumberRange.new(3, 7); poeira.SpreadAngle = Vector2.new(60, 60)
+	poeira.Size = NumberSequence.new(2.5, 6); poeira.Transparency = NumberSequence.new(0.4, 1); poeira.Color = ColorSequence.new(Color3.fromRGB(235, 240, 250))
+	poeira.EmissionDirection = Enum.NormalId.Top; poeira.Acceleration = V3(0, 3, 0)
+	local pp = dr.PrimaryPart or cab
+	local apo = Instance.new("Attachment"); apo.Position = V3(0, -pp.Size.Y / 2 + 0.3, 0); apo.Parent = pp; poeira.Parent = apo
+	Dragao.poeira = poeira
+	RunS.RenderStepped:Connect(function(dt)
+		local t = os.clock()
+		local b = math.sin(t * (Dragao.acordado and 4 or 1.6))
+		for _, me in ipairs(resp) do me.Scale = V3(1 + 0.02 * b, 1 + 0.05 * b, 1 + 0.015 * b) end
+		if not Dragao.acordado then
+			if z and tl then
+				local c = (t * 0.4) % 1
+				z.StudsOffset = V3(1.5 + c * 1.5, 4 + c * 3.5, 0)
+				tl.TextTransparency = c * c; tl.TextStrokeTransparency = c * c
+			end
+			return
+		end
+		-- movimento pela rota (acelera rapido: as criaturas tambem sao rapidas)
+		if Dragao.rota then
+			local alvo = Dragao.rota[Dragao.rotaI]
+			local d = V3(alvo.X, 0, alvo.Z) - Dragao.pos
+			if d.Magnitude < 2 and Dragao.rotaI < #Dragao.rota then Dragao.rotaI = Dragao.rotaI + 1 end
+			alvo = Dragao.rota[Dragao.rotaI]; d = V3(alvo.X, 0, alvo.Z) - Dragao.pos
+			local resto = d.Magnitude
+			local vAlvo = math.min(Dragao.velMax, math.sqrt(2 * 40 * math.max(resto - 0.1, 0)))
+			if vAlvo > Dragao.vel then Dragao.vel = math.min(vAlvo, Dragao.vel + 45 * dt) else Dragao.vel = math.max(vAlvo, Dragao.vel - 60 * dt) end
+			if resto > 0.05 then
+				local yawAlvo = math.atan2(-d.X, -d.Z)
+				Dragao.yaw = Dragao.yaw + Anim.angulo(yawAlvo - Dragao.yaw) * (1 - math.exp(-6 * dt))
+				Dragao.pos = Dragao.pos + d.Unit * math.min(Dragao.vel * dt, resto)
+			end
+			if Dragao.rotaI == #Dragao.rota and resto < 0.1 then Dragao.rota = nil end
+		else
+			Dragao.vel = math.max(0, Dragao.vel - 60 * dt)
+		end
+		Dragao.lev = Dragao.lev + ((PULA and 0 or 1.3) - Dragao.lev) * (1 - math.exp(-4 * dt)) -- levanta o corpo ao acordar
+		Dragao.fase = (Dragao.fase + Dragao.vel * dt / (PULA and 11 or 13)) % 1
+		local g = math.clamp(Dragao.vel / 12, 0, 1)
+		local f = Dragao.fase * math.pi * 2
+		poeira.Rate = Dragao.vel > 18 and 70 or 0
+		local baseCF = CFrame.new(Dragao.pos.X, 0, Dragao.pos.Z) * CFrame.Angles(0, Dragao.yaw, 0)
+		local bob = math.abs(math.sin(f)) * (PULA or 0.7) * g
+		for _, x in ipairs(pecas) do
+			local e
+			if x.g == "frente" then
+				e = CFrame.new(0, math.max(0, math.sin(f)) * 1.1 * g, -math.cos(f) * 2.2 * g)
+			elseif x.g == "tras" then
+				e = CFrame.new(0, math.max(0, math.sin(f + 2.6)) * 1.1 * g, -math.cos(f + 2.6) * 2.2 * g)
+			elseif x.g == "coxa" then
+				e = CFrame.new(0, Dragao.lev * 0.6 + bob * 0.5, -math.cos(f + 2.6) * 1.2 * g)
+			elseif x.g == "rabo" then
+				e = CFrame.new(math.sin(t * 6 + x.rel.Position.Z * 0.5) * (0.3 + 0.6 * g), Dragao.lev + bob, 0)
+			elseif x.g == "cabeca" then
+				e = CFrame.new(0, Dragao.lev * 1.3 + bob + math.sin(f * 2) * 0.35 * g, 0)
+			elseif PULA then
+				-- pulo: sobe, inclina pra frente no ar e amassa um pouco quando bate no chao
+				e = CFrame.new(0, bob, 0) * CFrame.Angles(-math.cos(f) * 0.12 * g, 0, math.sin(t * 2) * 0.03)
+			else
+				e = CFrame.new(0, Dragao.lev + bob, 0)
+			end
+			x.p.CFrame = baseCF * e * x.rel
+		end
+	end)
+end)
+
+-- ================= efeitos de velocidade (linhas, desfoque, poeira, rastro) =================
+local velocidade
+do
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 2)
+	local gui = Instance.new("ScreenGui"); gui.Name = "Velocidade"; gui.IgnoreGuiInset = true; gui.ResetOnSpawn = false; gui.Enabled = false
+	gui.Parent = pg or workspace.CurrentCamera
+	local linhas = {}
+	for i = 1, 34 do
+		local f = Instance.new("Frame"); f.AnchorPoint = Vector2.new(0.5, 0.5); f.BorderSizePixel = 0
+		f.BackgroundColor3 = Color3.fromRGB(255, 255, 255); f.Parent = gui
+		linhas[i] = {f = f, ang = math.random() * math.pi * 2, r = 0.5 + math.random() * 0.4, vel = 1.2 + math.random() * 1.2}
+	end
+	local blur = Instance.new("BlurEffect"); blur.Size = 0; blur.Parent = cam
+	local ligado, forca = false, 0
+	RunS.RenderStepped:Connect(function(dt)
+		forca = forca + ((ligado and 1 or 0) - forca) * (1 - math.exp(-5 * dt))
+		blur.Size = 3 * forca
+		gui.Enabled = forca > 0.02
+		if not gui.Enabled then return end
+		local tam = gui.AbsoluteSize
+		local cx, cy = tam.X / 2, tam.Y / 2
+		local raio = math.sqrt(cx * cx + cy * cy)
+		for _, l in ipairs(linhas) do
+			l.r = l.r + l.vel * dt
+			if l.r > 1.05 then l.r = 0.45 + math.random() * 0.1; l.ang = math.random() * math.pi * 2; l.vel = 1.2 + math.random() * 1.2 end
+			local comp = raio * 0.18 * l.r
+			local d = raio * l.r
+			l.f.Position = UDim2.fromOffset(cx + math.cos(l.ang) * d, cy + math.sin(l.ang) * d)
+			l.f.Size = UDim2.fromOffset(comp, 2 + 2 * l.r)
+			l.f.Rotation = math.deg(l.ang)
+			l.f.BackgroundTransparency = 1 - forca * 0.55 * (l.r - 0.4) / 0.65
+		end
+	end)
+	velocidade = function(ligar) ligado = ligar end
+end
+-- poeira/neve levantando do pe de um ator quando ele corre muito rapido
+local function poeiraNoPe(a)
+	if a.poeira then return end
+	local at = Instance.new("Attachment"); at.Position = V3(0, -2.6, 0); at.Parent = a.hrp
+	local e = Instance.new("ParticleEmitter"); e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Rate = 0; e.Lifetime = NumberRange.new(0.5, 0.9); e.Speed = NumberRange.new(2, 4); e.SpreadAngle = Vector2.new(50, 50)
+	e.Size = NumberSequence.new(0.8, 2.6); e.Transparency = NumberSequence.new(0.45, 1); e.Color = ColorSequence.new(Color3.fromRGB(235, 240, 250))
+	e.EmissionDirection = Enum.NormalId.Top; e.Parent = at
+	a.poeira = e
+	RunS.RenderStepped:Connect(function() e.Rate = a.vel > 18 and 45 or 0 end)
+end
+
+-- ================= luz e cor por bioma (segue a camera) =================
+do
+	local Lighting = game:GetService("Lighting")
+	local cc = Lighting:WaitForChild("CorBioma", 10)
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local C3 = Color3.fromRGB
+	-- {tinta, cor da neblina, densidade, brilho}
+	local PLOTS = {C3(255, 250, 240), C3(200, 220, 255), 0.3, 0}
+	local BIOMAS = {
+		{C3(245, 255, 235), C3(190, 225, 200), 0.32, 0},  -- Floresta
+		{C3(255, 250, 235), C3(215, 235, 255), 0.28, 0},  -- Praia
+		{C3(255, 238, 205), C3(240, 215, 170), 0.36, -0.01},  -- Deserto
+		{C3(255, 240, 210), C3(230, 210, 160), 0.34, 0},  -- Savana
+		{C3(228, 238, 255), C3(215, 230, 255), 0.4, -0.04},   -- Neve (sem estourar o branco)
+		{C3(225, 240, 215), C3(150, 175, 140), 0.48, -0.02}, -- Pantano
+		{C3(255, 205, 180), C3(150, 80, 60), 0.45, -0.04},   -- Vulcao
+		{C3(225, 245, 255), C3(170, 220, 255), 0.36, -0.02},  -- Cristal
+		{C3(220, 205, 255), C3(70, 40, 120), 0.45, -0.05},   -- Cosmico
+	}
+	local SEG = 120
+	local function alvoEm(z)
+		if z > 0 then return PLOTS end
+		local pos = -z / SEG                -- 0..9 ao longo do corredor
+		local i = math.clamp(math.floor(pos) + 1, 1, #BIOMAS)
+		local j = math.clamp(i + 1, 1, #BIOMAS)
+		local f = math.clamp((pos - math.floor(pos) - 0.85) / 0.15, 0, 1) -- mistura no fim de cada bioma
+		local a, b = BIOMAS[i], BIOMAS[j]
+		return {a[1]:Lerp(b[1], f), a[2]:Lerp(b[2], f), a[3] + (b[3] - a[3]) * f, a[4] + (b[4] - a[4]) * f}
+	end
+	if cc then
+		RunS.RenderStepped:Connect(function(dt)
+			local t = alvoEm(cam.CFrame.Position.Z)
+			local k = 1 - math.exp(-2.5 * dt)
+			cc.TintColor = cc.TintColor:Lerp(t[1], k)
+			cc.Brightness = cc.Brightness + (t[4] - cc.Brightness) * k
+			if atm then
+				atm.Color = atm.Color:Lerp(t[2], k)
+				atm.Density = atm.Density + (t[3] - atm.Density) * k
+			end
+		end)
+	end
+end
+
+-- ================= claquete =================
+-- tela branca por 2 quadros no comeco da cena: no video gravado, esse flash e o "0.0s" das marcas do Output
+local function claquete()
+	local g = Instance.new("ScreenGui"); g.Name = "Claquete"; g.IgnoreGuiInset = true; g.DisplayOrder = 100
+	local f = Instance.new("Frame"); f.Size = UDim2.fromScale(1, 1); f.BackgroundColor3 = Color3.new(1, 1, 1); f.BorderSizePixel = 0; f.Parent = g
+	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	Anim.claquete()
+	RunS.RenderStepped:Wait(); RunS.RenderStepped:Wait(); RunS.RenderStepped:Wait()
+	g:Destroy()
+end
+
+-- ================= roteiro =================
+local sam, mae = atores.Sam, atores.Mae
+local ovoM = workspace:WaitForChild("Mapa"):WaitForChild("OvoDourado")
+
+local function roteiro()
+	if not (sam and mae) then warn("[DIRETOR] Sam ou Mae nao carregou"); return end
+	-- Historia (tem que fazer sentido): no bioma Neve um dragao dorme em cima do ovo dourado. O Sam chega de fininho
+	-- pra nao acordar ele e rouba o ovo. A mae (outra jogadora, cacando ovo mais pro fundo) ve, corre e para brava.
+	-- O Sam foge pro lado dos plots (pra LONGE dela) e ela corre ATRAS dele.
+	local NINHO = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
+	local OVO = V3(NINHO.X + 14, 0, NINHO.Z)
+	local CAB_DRAGAO = V3(NINHO.X + 5, 6.5, NINHO.Z) -- olhos do golem guardiao
+	sam:colocar(V3(14, 0, -500), sam:yawPara(OVO))
+	mae:colocar(V3(20, 0, -660), mae:yawPara(V3(12, 0, -600)))
+	local cabSam = function() return sam:cabeca() end
+	local cabMae = function() return mae:cabeca() end
+	sam.marcar, mae.marcar = true, true -- so os principais anotam simbolos no Output
+	task.wait(0.8)
+	claquete()
+
+	legenda("Corredor dos biomas")
+	cam.FieldOfView = 70
+	voo({{V3(0, 42, 40), V3(0, 0, -600)}, {V3(6, 18, -400), V3(6, 2, -560)}}, 4.5)
+
+	legenda("Parado (respirando)")
+	sam:olhar(CAB_DRAGAO)
+	corte({alvo = cabSam, rel = sam, de = V3(2.5, 0.6, -8.5), para = V3(2, 0.4, -6.5), dur = 2.6, f0 = 45, f1 = 42})
+	task.wait(2.6)
+
+	legenda("Olhando pros lados (ninguem vendo?)")
+	sam:olhar(nil)
+	sam:expressao("malandro")
+	corte({alvo = cabSam, rel = sam, de = V3(-1.4, 0.3, -4.6), para = V3(-1.1, 0.2, -4), dur = 2.6, f0 = 42, f1 = 40})
+	sam:acao("olharLados")
+
+	legenda("Andando")
+	corte({alvo = cabSam, rel = sam, de = V3(8, 1.2, -4), dur = 1, f0 = 50, suave = 0.15})
+	sam:irPara({V3(9, 0, -528)}, "andar")
+
+	legenda("Na ponta do pe (pra nao acordar o guardiao)")
+	sam:olhar(CAB_DRAGAO)
+	sam:expressao("medo")
+	corte({alvo = cabSam, rel = sam, de = V3(3.5, -0.6, -7), para = V3(2.6, -0.5, -5.5), dur = 3, f0 = 48, f1 = 44, suave = 0.2})
+	sam:irPara({V3(5, 0, -544), V3(OVO.X + 2.1, 0, OVO.Z + 0.4)}, "fininho", true)
+	task.wait(2.6)
+	legenda("Guardiao dormindo")
+	corte({alvo = function() return CAB_DRAGAO end, de = V3(7, 1.2, 7), para = V3(6, 1, 5.5), dur = 2.2, f0 = 46, f1 = 40})
+	while sam.rota do task.wait() end
+	sam:olhar(nil)
+	sam:virarPara(OVO, true)
+
+	legenda("Pegando o ovo")
+	sam:expressao("malandro")
+	corte({alvo = function() return sam:cabeca() - V3(0, 1, 0) end, rel = sam, de = V3(-3.6, 0.3, -3.8), para = V3(-2.9, 0.1, -3.1), dur = 1.6, f0 = 45, f1 = 40, suave = 0.3})
+	sam:acao("pegar", {eventos = {pega = function() carregarOvo(sam, ovoM) end}})
+
+	legenda("Comemorando")
+	sam:expressao("feliz")
+	corte({alvo = function() return sam:cabeca() + V3(0, 0.8, 0) end, rel = sam, de = V3(1.8, -1.7, -5.5), para = V3(1.5, -1.5, -4.6), dur = 1.8, f0 = 50, f1 = 46})
+	sam:acao("comemorar")
+
+	legenda("Correndo e freando (a mae viu)")
+	mae:olhar(sam)
+	mae:expressao("raiva")
+	corte({alvo = cabMae, rel = mae, de = V3(2.5, 0.8, -11), dur = 1, f0 = 50, suave = 0.18})
+	-- ela vem do fundo pela lateral (longe do dragao) e para do lado do Sam
+	mae:irPara({V3(20, 0, -610), V3(17, 0, -575), V3(14, 0, -561)}, "correr")
+
+	legenda("Apontando (brava)")
+	mae:virarPara(sam)
+	corte({alvo = cabMae, rel = mae, de = V3(1.4, 0.3, -4.6), para = V3(1.1, 0.2, -3.6), dur = 1.6, f0 = 42, f1 = 38})
+	mae:acao("apontar", {async = true})
+	task.wait(1.1)
+
+	legenda("Susto")
+	sam:olhar(mae)
+	local paraMae = (mae.pos - sam.pos).Unit
+	corte({alvo = cabSam, de = paraMae * 7 + V3(0, 0.3, 0), para = paraMae * 4 + V3(0, 0.1, 0), dur = 0.5, f0 = 46, f1 = 34})
+	task.wait(0.25)
+	sam:virarPara(mae)
+	task.wait(0.3)
+	tremida = 0.25
+	sam:expressao("susto")
+	sam:acao("susto")
+	tremida = 0
+
+	legenda("O guardiao acordou!")
+	-- a gritaria acorda o dragao: os dois olham pra ele
+	if Dragao.acordar then
+		sam:olhar(function() return Dragao.cabeca() end); mae:olhar(function() return Dragao.cabeca() end)
+		corte({alvo = function() return Dragao.cabeca() end, de = V3(9, 1.2, 6), para = V3(6.5, 0.8, 4.5), dur = 1.4, f0 = 50, f1 = 38})
+		task.wait(0.5)
+		Dragao.acordar()
+		sam:expressao("gritando"); mae:expressao("susto")
+		tremida = 0.35; task.wait(0.5); tremida = 0
+		task.wait(0.6)
+	end
+
+	legenda("Fuga SUPER rapida")
+	-- ordem da corrida: Sam na frente, a mae atras dele e o dragao atras dos dois. Todo mundo vai pros plots.
+	sam:olhar(nil); mae:olhar(sam)
+	sam:expressao("medo"); mae:expressao("gritando")
+	poeiraNoPe(sam); poeiraNoPe(mae)
+	rastro(sam, true); rastro(mae, true)
+	velocidade(true)
+	local fugaSam = {V3(8, 0, -530), V3(10, 0, -470), V3(10, 0, -160)}
+	task.delay(0.35, function() mae:irPara({V3(13, 0, -540), V3(13, 0, -470), V3(13, 0, -172)}, "turbo") end)
+	task.delay(2, function() if Dragao.correr then Dragao.correr({V3(-4, 0, -540), V3(3, 0, -480), V3(5, 0, -190)}, 35) end end)
+	-- 1) na frente do Sam olhando pra tras: ele, a mae e o dragao vindo
+	corte({alvo = cabSam, rel = sam, de = V3(3, 1.4, -16), para = V3(2.5, 1, -12), dur = 3, f0 = 62, f1 = 78, suave = 0.12})
+	tremida = 0.05
+	task.delay(3.4, function()
+		-- 2) de lado, baixinho: a velocidade passando
+		corte({alvo = function() return (sam:cabeca() + mae:cabeca()) / 2 end, rel = sam, de = V3(-16, -1.6, -3), para = V3(-14, -1.4, -6), dur = 3, f0 = 78, f1 = 86, suave = 0.15})
+	end)
+	task.delay(6.6, function()
+		-- 3) atras do dragao, lente aberta: o bicho enorme correndo atras dos dois pelo corredor gigante
+		if Dragao.model then
+			corte({alvo = function() return Dragao.pos + V3(0, 6, 0) end, rel = Dragao, de = V3(-5, 2.5, 22), dur = 1, f0 = 82, suave = 0.12, mira = V3(0, -2, -60), miraRel = true})
+		end
+	end)
+	sam:irPara(fugaSam, "turbo")
+	tremida = 0
+	velocidade(false)
+	task.wait(0.8)
+	rastro(sam, false); rastro(mae, false)
+	legenda(MODO == "teste" and "Fim do teste" or "")
+	print("[CENA] fim")
+end
+
+local function tour()
+	cam.FieldOfView = 60
+	-- 1) visao alta do retangulo dos plots
+	voo({{V3(0, 120, 170), V3(0, 0, 40)}, {V3(-60, 70, 120), V3(-40, 0, 40)}}, 5)
+	-- 2) rasante pelos plots (filhotes gerando dinheiro), pela barraca Sell Eggs e pela entrada do corredor
+	voo({{V3(-90, 10, 45), V3(-82, 2, 22)}, {V3(-30, 9, 30), V3(-54, 4, 7)}, {V3(60, 10, 45), V3(82, 2, 22)}}, 4)
+	-- 3) entrando no corredor dos biomas
+	cam.FieldOfView = 70
+	voo({{V3(0, 30, 60), V3(0, 0, -40)}, {V3(0, 14, 0), V3(0, 2, -60)}}, 4)
+	-- 4) corredor ate o dragao de gelo (Neve) e depois ate o fim (Cosmico)
+	voo({{V3(0, 14, 0), V3(0, 2, -60)}, {V3(16, 9, -528), V3(-6, 2, -556)}}, 10)
+	task.wait(1.5)
+	voo({{V3(16, 9, -528), V3(-6, 2, -556)}, {V3(0, 14, -1040), V3(0, 2, -1076)}}, 9)
+	-- 5) volta subindo pra ver o mapa todo
+	voo({{V3(0, 14, -1040), V3(0, 2, -1076)}, {V3(180, 320, 100), V3(0, 0, -450)}}, 5)
+	print("[CENA] fim")
+end
+
+if MODO == "tour" then
+	if sam then task.spawn(ambiente, sam) end
+	if mae then task.spawn(ambiente, mae) end
+	tour()
+else
+	roteiro()
+end
+]]></ProtectedString></Properties></Item></Item></Item>
+<Item class="ServerStorage" referent="RBX22"><Properties><string name="Name">ServerStorage</string></Properties><Item class="Folder" referent="RBX21"><Properties><string name="Name">KitGitHub</string></Properties><Item class="StringValue" referent="RBX14"><Properties><string name="Name">Repo</string><string name="Value">Sammywyz/Videos-Sam</string></Properties></Item><Item class="StringValue" referent="RBX15"><Properties><string name="Name">Pasta</string><string name="Value">studio</string></Properties></Item><Item class="StringValue" referent="RBX16"><Properties><string name="Name">Branch</string><string name="Value"></string></Properties></Item><Item class="StringValue" referent="RBX17"><Properties><string name="Name">Modo</string><string name="Value"></string></Properties></Item><Item class="StringValue" referent="RBX18"><Properties><string name="Name">Status</string><string name="Value">ainda nao atualizado pelo plugin</string></Properties></Item><Item class="StringValue" referent="RBX19"><Properties><string name="Name">LEIA</string><string name="Value">Instale o plugin uma vez: clique direito em CarregadorGitHub &gt; Save as Local Plugin. Modo vazio = o do GitHub; ou escreva teste, cena ou tour.</string></Properties></Item><Item class="Script" referent="RBX20"><Properties><string name="Name">CarregadorGitHub</string><ProtectedString name="Source"><![CDATA[-- Carregador do Kit (plugin local do Roblox Studio)
+-- Puxa os scripts mais novos do GitHub e escreve na place antes do Play.
+-- So mexe em places que tem a pasta ServerStorage > KitGitHub (as outras places ficam intactas).
+-- Instalar uma vez: na place, clique direito no script ServerStorage > KitGitHub > CarregadorGitHub > "Save as Local Plugin".
+
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+
+-- So no modo de edicao (no Play o plugin tambem carrega, mas nao deve fazer nada la)
+if not RunService:IsEdit() then return end
+
+local VERSAO_PLUGIN = 3
+local REPO_PADRAO = "Sammywyz/Videos-Sam"
+local PASTA_PADRAO = "studio"
+local BRANCH_PADRAO = "main"
+local INTERVALO = 120 -- segundos entre checagens automaticas (so baixa um arquivinho de versao)
+
+local ativo = true
+local ocupado = false
+
+local function log(msg) print("[KIT] " .. msg) end
+local function aviso(msg) warn("[KIT] " .. msg) end
+
+local function pastaKit()
+	local f = ServerStorage:FindFirstChild("KitGitHub")
+	if f and (f:IsA("Folder") or f:IsA("Configuration")) then return f end
+	return nil
+end
+
+local function valor(cfg, nome, padrao)
+	local v = cfg:FindFirstChild(nome)
+	if v and v:IsA("StringValue") and v.Value ~= "" then return v.Value end
+	return padrao
+end
+
+local function escreveValor(cfg, nome, texto)
+	local v = cfg:FindFirstChild(nome)
+	if not v then
+		v = Instance.new("StringValue"); v.Name = nome; v.Parent = cfg
+	end
+	v.Value = texto
+end
+
+local function trim(s) return (string.gsub(s, "^%s*(.-)%s*$", "%1")) end
+
+local function split(s, sep)
+	local out = {}
+	local i = 1
+	while true do
+		local a, b = string.find(s, sep, i, true)
+		if not a then table.insert(out, string.sub(s, i)); break end
+		table.insert(out, string.sub(s, i, a - 1))
+		i = b + 1
+	end
+	return out
+end
+
+local function trocaTexto(s, de, para)
+	local partes = split(s, de)
+	return table.concat(partes, para)
+end
+
+local function pedir(url, cabecalhos)
+	local ok, res = pcall(function()
+		return HttpService:RequestAsync({ Url = url, Method = "GET", Headers = cabecalhos or {} })
+	end)
+	if not ok then return nil, tostring(res) end
+	return res, nil
+end
+
+local function erroHttp(msg)
+	msg = tostring(msg)
+	if string.find(msg, "not enabled", 1, true) or string.find(msg, "HttpEnabled", 1, true) then
+		aviso("O Studio bloqueou o acesso a internet. Ligue em Home > Game Settings > Security > Allow HTTP Requests e salve.")
+	elseif string.find(string.lower(msg), "permission", 1, true) or string.find(string.lower(msg), "denied", 1, true) then
+		aviso("O plugin precisa de permissao para acessar github.com. Abra Plugins > Manage Plugins e libere o acesso HTTP do CarregadorGitHub.")
+	else
+		aviso("Falha na internet: " .. msg)
+	end
+end
+
+-- Baixa um arquivo do raw.githubusercontent.com (nao usa a API do GitHub, que tem limite e recusou o PC do Sam).
+-- O raw guarda copia por ate 5 min: uma mudanca nova pode levar uns minutos pra chegar.
+local function baixar(repo, branch, caminho, marca)
+	local url = "https://raw.githubusercontent.com/" .. repo .. "/" .. branch .. "/" .. caminho .. "?t=" .. marca
+	local res, err = pedir(url, nil)
+	if not res then return nil, err end
+	if res.StatusCode == 200 then return res.Body, nil end
+	if res.StatusCode == 404 then return nil, "nao achei " .. caminho .. " na branch " .. branch end
+	if res.StatusCode == 429 or res.StatusCode == 403 then return nil, "GitHub pediu pra esperar, tento de novo daqui a pouco" end
+	return nil, "GitHub respondeu " .. tostring(res.StatusCode) .. " pra " .. caminho
+end
+
+local function acharLugar(caminho)
+	local nomes = split(caminho, ".")
+	local obj = game:GetService(nomes[1])
+	for i = 2, #nomes do
+		local filho = obj:FindFirstChild(nomes[i])
+		if not filho then
+			local ok, novo = pcall(function() return Instance.new(nomes[i]) end)
+			if not ok then novo = Instance.new("Folder") end
+			novo.Name = nomes[i]; novo.Parent = obj
+			filho = novo
+		end
+		obj = filho
+	end
+	return obj
+end
+
+local function resolveValor(v)
+	if type(v) == "string" and string.sub(v, 1, 5) == "Enum." then
+		local p = split(v, ".")
+		local ok, e = pcall(function() return Enum[p[2]][p[3]] end)
+		if ok then return e end
+	end
+	return v
+end
+
+local function escreveFonte(s, fonte)
+	local ok, err = pcall(function() s.Source = fonte end)
+	if ok then return true end
+	local ok2, err2 = pcall(function()
+		game:GetService("ScriptEditorService"):UpdateSourceAsync(s, function() return fonte end)
+	end)
+	if ok2 then return true end
+	aviso("Nao consegui escrever o script " .. s.Name .. ". Se o Studio perguntar sobre 'Script Injection', clique Allow. (" .. tostring(err) .. " / " .. tostring(err2) .. ")")
+	return false
+end
+
+-- Le studio/versao.txt (arquivinho) e, se mudou, baixa studio/pacote.json (kit.json + todos os scripts juntos).
+local pacoteCache = {} -- versao -> pacote
+local function acharKit(cfg)
+	local repo = valor(cfg, "Repo", REPO_PADRAO)
+	local pasta = valor(cfg, "Pasta", PASTA_PADRAO)
+	local branch = valor(cfg, "Branch", BRANCH_PADRAO)
+	local marca = tostring(os.time()) .. tostring(math.random(1000, 9999))
+	local ver, err = baixar(repo, branch, pasta .. "/versao.txt", marca)
+	if not ver then return nil, err end
+	ver = trim(ver)
+	if pacoteCache[ver] then return repo, pasta, branch, ver, pacoteCache[ver] end
+	local txt, err2 = baixar(repo, branch, pasta .. "/pacote.json", ver .. "-" .. marca)
+	if not txt then return nil, err2 end
+	local ok, pac = pcall(function() return HttpService:JSONDecode(txt) end)
+	if not ok or type(pac) ~= "table" or type(pac.kit) ~= "table" or type(pac.arquivos) ~= "table" then
+		return nil, "pacote.json veio com erro"
+	end
+	if pac.versao ~= ver then return nil, "o GitHub ainda esta atualizando, tento de novo daqui a pouco" end
+	pacoteCache[ver] = pac
+	return repo, pasta, branch, ver, pac
+end
+
+-- congela o visual dos personagens (lista em ServerStorage > Personagens): cada um e salvo UMA vez como
+-- HumanoidDescription em ServerStorage > KitGitHub > Visuais. Se o jogador trocar de skin, o personagem nao muda.
+local function congelarPersonagens(cfg)
+	local mod = ServerStorage:FindFirstChild("Personagens")
+	if not (mod and mod:IsA("ModuleScript")) then return end
+	local copia = mod:Clone() -- copia nova pra nao pegar a lista velha do cache do require
+	copia.Parent = cfg
+	local ok, lista = pcall(require, copia)
+	copia:Destroy()
+	if not ok or type(lista) ~= "table" then aviso("Nao consegui ler a lista de personagens: " .. tostring(lista)); return end
+	local vis = cfg:FindFirstChild("Visuais")
+	if not vis then vis = Instance.new("Folder"); vis.Name = "Visuais"; vis.Parent = cfg end
+	local Players = game:GetService("Players")
+	local novos, falhas = {}, {}
+	for _, p in ipairs(lista) do
+		if type(p) == "table" and p.nome and p.userId and not vis:FindFirstChild(p.nome) then
+			local okD, d = pcall(function() return Players:GetHumanoidDescriptionFromUserId(p.userId) end)
+			if okD and d then
+				d.Name = p.nome
+				d:SetAttribute("UserId", p.userId)
+				d:SetAttribute("CongeladoEm", os.date("%d/%m/%Y %H:%M"))
+				d.Parent = vis
+				table.insert(novos, p.nome)
+			else
+				table.insert(falhas, p.nome .. " (" .. tostring(p.userId) .. ")")
+			end
+		end
+	end
+	if #novos > 0 then
+		log("Visual congelado de " .. #novos .. " personagens: " .. table.concat(novos, ", ") .. ". Salve a place (Ctrl+S) pra guardar.")
+	end
+	if #falhas > 0 then aviso("Nao achei o avatar de: " .. table.concat(falhas, ", ")) end
+end
+
+local function aplicar(forcar)
+	if ocupado then return end
+	local cfg = pastaKit()
+	if not cfg then return end
+	ocupado = true
+	local ok, erro = pcall(function()
+		local repo, pasta, branch, ver, pac = acharKit(cfg)
+		if not repo then
+			local e = pasta or "kit nao encontrado"
+			if string.find(tostring(e), "Http", 1, true) or string.find(tostring(e), "http", 1, true) then erroHttp(e) else aviso(e) end
+			escreveValor(cfg, "Status", "erro: " .. tostring(e))
+			return
+		end
+		local kit = pac.kit
+		if tonumber(kit.versaoPlugin) and tonumber(kit.versaoPlugin) > VERSAO_PLUGIN then
+			aviso("Tem plugin novo! Clique direito em ServerStorage > KitGitHub > CarregadorGitHub > Save as Local Plugin (substituir).")
+		end
+		local modo = valor(cfg, "Modo", kit.modo or "cena")
+		local marca = ver .. "|" .. modo
+		if not forcar and valor(cfg, "Aplicado", "") == marca then return end
+
+		-- tudo ja veio no pacote: confere antes de mexer em qualquer coisa
+		local fontes = {}
+		for i, item in ipairs(kit.scripts or {}) do
+			local txt = pac.arquivos[item.arquivo]
+			if type(txt) ~= "string" then error("o pacote nao tem " .. tostring(item.arquivo)) end
+			if type(item.trocar) == "table" then
+				for de, para in pairs(item.trocar) do
+					if para == "$modo" then para = modo end
+					txt = trocaTexto(txt, de, para)
+				end
+			end
+			fontes[i] = txt
+		end
+
+		local gravando = nil
+		pcall(function() gravando = ChangeHistoryService:TryBeginRecording("Atualizar kit do GitHub") end)
+
+		local usados = {}
+		for i, item in ipairs(kit.scripts or {}) do
+			local lugar = acharLugar(item.onde)
+			local s = lugar:FindFirstChild(item.nome)
+			if s and s.ClassName ~= item.classe then s:Destroy(); s = nil end
+			if not s then
+				s = Instance.new(item.classe); s.Name = item.nome; s.Parent = lugar
+			end
+			s:SetAttribute("KitGitHub", true)
+			escreveFonte(s, fontes[i])
+			usados[s] = true
+		end
+		-- apaga scripts que o kit criou antes e que sairam do kit.json
+		for _, d in ipairs(game:GetDescendants()) do
+			local okA, marcado = pcall(function() return d:GetAttribute("KitGitHub") end)
+			if okA and marcado == true and d:IsA("LuaSourceContainer") and not usados[d] then d:Destroy() end
+		end
+		for _, a in ipairs(kit.ajustes or {}) do
+			pcall(function() game:GetService(a.onde)[a.prop] = resolveValor(a.valor) end)
+		end
+
+		if gravando then pcall(function() ChangeHistoryService:FinishRecording(gravando, Enum.FinishRecordingOperation.Commit) end) end
+
+		congelarPersonagens(cfg)
+		escreveValor(cfg, "Aplicado", marca)
+		escreveValor(cfg, "Status", "ok: versao " .. ver .. " (" .. branch .. "), modo " .. modo .. ", " .. os.date("%d/%m %H:%M"))
+		log("Atualizado para a versao " .. ver .. " da branch " .. branch .. ", modo " .. modo .. ". Pode dar Play.")
+	end)
+	ocupado = false
+	if not ok then
+		aviso("Erro ao atualizar: " .. tostring(erro))
+		local cfg2 = pastaKit()
+		if cfg2 then pcall(function() escreveValor(cfg2, "Status", "erro: " .. tostring(erro)) end) end
+	end
+end
+
+-- Botao na barra de ferramentas
+local toolbar = plugin:CreateToolbar("Kit GitHub")
+local botao = toolbar:CreateButton("Atualizar kit", "Puxa o codigo mais novo do GitHub agora", "")
+botao.ClickableWhenViewportHidden = true
+botao.Click:Connect(function()
+	botao:SetActive(false)
+	if not pastaKit() then
+		aviso("Esta place nao tem ServerStorage > KitGitHub, entao nao mexo nela.")
+		return
+	end
+	log("Atualizando...")
+	aplicar(true)
+end)
+
+plugin.Unloading:Connect(function() ativo = false end)
+
+-- Trocar o Modo na place (ServerStorage > KitGitHub > Modo) reaplica na hora
+local function ligarModo(cfg)
+	local m = cfg:FindFirstChild("Modo")
+	if m and m:IsA("StringValue") then
+		m.Changed:Connect(function() if ativo then aplicar(false) end end)
+	end
+end
+
+task.spawn(function()
+	task.wait(2)
+	local cfg = pastaKit()
+	if cfg then
+		log("Kit encontrado nesta place (plugin v" .. tostring(VERSAO_PLUGIN) .. "). Checando o GitHub...")
+		ligarModo(cfg)
+		aplicar(false)
+		-- congela quem ainda nao foi congelado (ex.: plugin acabou de ser atualizado)
+		local okC, errC = pcall(congelarPersonagens, cfg)
+		if not okC then aviso("Erro ao congelar personagens: " .. tostring(errC)) end
+	end
+	while ativo do
+		task.wait(INTERVALO)
+		if ativo and pastaKit() then aplicar(false) end
+	end
+end)
+]]></ProtectedString></Properties></Item></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Personagens</string><ProtectedString name="Source"><![CDATA[-- Personagens feitos de avatares reais (UserIds que o Sam mandou).
+-- O plugin CarregadorGitHub CONGELA o visual de cada um em ServerStorage > KitGitHub > Visuais (uma vez so):
+-- se o jogador trocar de skin depois, o personagem continua igual. Pra atualizar um visual, apague o item dele la.
+-- Campos: nome, userId, papel ("principal" ou "figurante"), x, z, giro, comp (comportamento) e extra.
+local V = Vector3.new
+return {
+	{nome = "Sam", userId = 43339727, papel = "principal"},
+
+	-- 12 primeiros
+	{nome = "Dudu_Veloz", userId = 1853451658, x = -40, z = 62, giro = 180, comp = "parado"},
+	{nome = "Mel_Docinho", userId = 5149568745, x = 2, z = 60, comp = "conversa", extra = {Par = "Rafa_Gamer2011"}},
+	{nome = "Rafa_Gamer2011", userId = 829316947, x = 6, z = 63, comp = "conversa", extra = {Par = "Mel_Docinho"}},
+	{nome = "Leo_Sombra", userId = 5137961187, x = 40, z = 58, comp = "anda", extra = {AndaA = V(40, 0, 58), AndaB = V(40, 0, 74)}},
+	{nome = "Juju_Corre", userId = 8418129931, x = -34, z = 38, comp = "esteira", extra = {Esteira = 1}},
+	{nome = "Pedrinho_XP", userId = 7508937557, x = 82, z = 26, comp = "conversa", extra = {Par = "Kaka_Pro"}},
+	{nome = "Kaka_Pro", userId = 7001323522, x = 78, z = 20, comp = "conversa", extra = {Par = "Pedrinho_XP"}},
+	{nome = "Bruninho_Zz", userId = 198877301, x = 14, z = 20, comp = "anda", extra = {AndaA = V(14, 0, 20), AndaB = V(56, 0, 18)}},
+	{nome = "Lulu_Estrela", userId = 4298544725, x = -14, z = 30, comp = "conversa", extra = {Par = "Caio_Turbinho"}},
+	{nome = "Caio_Turbinho", userId = 4206090223, x = -10, z = 26, comp = "conversa", extra = {Par = "Lulu_Estrela"}},
+	{nome = "Nina_Comprinhas", userId = 4780643133, x = -57, z = 12.5, comp = "parado"}, -- comprando na barraca
+	{nome = "Ryan_Flash", userId = 2053307330, x = 22, z = -930, comp = "carrega", extra = {Rota = "fundo"}}, -- rouba ovo no fundo e leva pro plot
+
+	-- 7 novos (21/12)
+	{nome = "Manu_Gelada", userId = 560771646, x = 33, z = -520, giro = 200, comp = "parado"},   -- no bioma Neve, ao fundo da cena
+	{nome = "Zeca_Noob", userId = 351925462, x = -12, z = -30, comp = "anda", extra = {AndaA = V(-12, 0, -30), AndaB = V(-12, 0, -100)}},
+	{nome = "Vini_Ninja", userId = 3948424368, x = -33, z = -505, giro = 140, comp = "parado"},  -- no bioma Neve, do outro lado
+	{nome = "Lara_Arcoiris", userId = 1305096176, x = 59, z = 46, comp = "conversa", extra = {Par = "Tito_Bigode"}},
+	{nome = "Tito_Bigode", userId = 1250512691, x = 63, z = 49, comp = "conversa", extra = {Par = "Lara_Arcoiris"}},
+	{nome = "Yasmin_XD", userId = 3084947812, x = 80, z = 64, giro = 200, comp = "parado"},     -- no plot, olhando os filhotes
+	{nome = "Guto_Relampago", userId = 1443933824, x = -20, z = -140, comp = "anda", extra = {AndaA = V(-20, 0, -140), AndaB = V(-20, 0, -220)}},
+}
+]]></ProtectedString></Properties></Item></Item>
+</roblox>
