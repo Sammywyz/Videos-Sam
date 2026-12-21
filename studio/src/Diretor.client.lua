@@ -6,8 +6,20 @@ local StarterGui = game:GetService("StarterGui")
 local Anim = require(RS:WaitForChild("Anim"))
 local V3 = Vector3.new
 
--- ajuste aqui se o ovo ficar torto na mao (x = pro lado da palma, y = descendo o braco, z = frente/tras)
-local OVO_NA_MAO = CFrame.new(-0.95, -0.35, 0)
+-- ovo carregado: em pe (ponta pra cima), abracado na frente do peito com os dois bracos.
+-- ajuste fino aqui: ALTURA sobe/desce o ovo, AFASTAR tira ele mais pra frente do peito
+local OVO_ALTURA, OVO_AFASTAR = -0.35, 0.1
+local function carregarOvo(a, ovoM)
+	local c = ovoM.PrimaryPart
+	local t = a.model:FindFirstChild("UpperTorso") or a.model:FindFirstChild("Torso")
+	local prof = (t and t.Size.Z or 1) / 2 + (c and c.Size.Z or 2) / 2 * 0.8 + OVO_AFASTAR
+	a:segurar(ovoM, CFrame.new(0, OVO_ALTURA - (c and c.Size.Y or 2) * 0.08, -prof), "peito")
+	a:postura("carregarOvo", true)
+end
+local function soltarOvo(a)
+	a:segurar(nil)
+	a:postura("carregarOvo", false)
+end
 
 local cam = workspace.CurrentCamera
 pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false) end)
@@ -121,10 +133,10 @@ local function carrega(a)
 		ovoNoChao(ovoM, noChao)
 		a:virarPara(noChao, true)
 		a:expressao("malandro")
-		a:acao("pegar", {eventos = {pega = function() a:segurar(ovoM, OVO_NA_MAO); a:postura("segurarOvo", true); st.comOvo = true end}})
+		a:acao("pegar", {eventos = {pega = function() carregarOvo(a, ovoM); st.comOvo = true end}})
 		rastro(a, true)
 		a:irPara(ida, "turbo")
-		a:segurar(nil); a:postura("segurarOvo", false); st.comOvo = false; rastro(a, false)
+		soltarOvo(a); st.comOvo = false; rastro(a, false)
 		ovoNoChao(ovoM, fim + V3(math.random(-6, 6), 0, math.random(-2, 4)))
 		a:expressao("feliz")
 		a:acao("comemorar")
@@ -532,7 +544,7 @@ local function roteiro()
 	legenda("Pegando o ovo")
 	sam:expressao("malandro")
 	corte({alvo = function() return sam:cabeca() - V3(0, 1, 0) end, rel = sam, de = V3(-3.6, 0.3, -3.8), para = V3(-2.9, 0.1, -3.1), dur = 1.6, f0 = 45, f1 = 40, suave = 0.3})
-	sam:acao("pegar", {eventos = {pega = function() sam:segurar(ovoM, OVO_NA_MAO); sam:postura("segurarOvo", true) end}})
+	sam:acao("pegar", {eventos = {pega = function() carregarOvo(sam, ovoM) end}})
 
 	legenda("Comemorando")
 	sam:expressao("feliz")

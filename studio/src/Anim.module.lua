@@ -264,6 +264,8 @@ clip("rir", {entra = 0.2, sai = 0.3, keys = {
 
 local POSTURAS = {
 	segurarOvo = {RightShoulder = v(42, 0, 6), RightElbow = v(88), RightWrist = v(5)},
+	-- ovo grande abracado na frente do peito com os dois bracos (firme na corrida: substitui o balanco dos bracos)
+	carregarOvo = {LeftShoulder = v(58, 0, 24), RightShoulder = v(58, 0, -24), LeftElbow = v(62), RightElbow = v(62), LeftWrist = v(-5), RightWrist = v(-5)},
 	maoNaCintura = {LeftShoulder = v(-12, 0, -38), LeftElbow = v(100), RightShoulder = v(-12, 0, 38), RightElbow = v(100)},
 }
 
@@ -627,7 +629,8 @@ function Anim:naEsteira(vel, alturaChao)
 	if vel then self.kAlvo = 1; self.agAlvo = 0 end
 end
 -- objeto (Model ancorado) preso na mao direita. offset em relacao a mao
-function Anim:segurar(obj, offset) self.segurando = obj and {obj = obj, off = offset or CFrame.new()} or nil end
+-- base: nil = mao direita; "peito" = preso no tronco (fica em pe e firme, como quem abraca o ovo)
+function Anim:segurar(obj, offset, base) self.segurando = obj and {obj = obj, off = offset or CFrame.new(), base = base} or nil end
 
 local function molaEsc(st, alvo, w, z, dt)
 	st.v = st.v + ((alvo - st.a) * w * w - st.v * 2 * z * w) * dt
@@ -812,7 +815,10 @@ function Anim.ligar()
 	RunS:BindToRenderStep("AnimSegurar", Enum.RenderPriority.Camera.Value - 1, function()
 		for _, a in ipairs(ATORES) do
 			local s = a.segurando
-			if s and a.maoD and s.obj.Parent then s.obj:PivotTo(a.maoD.CFrame * s.off) end
+			if s and s.obj.Parent then
+				local ref = (s.base == "peito") and (a.model:FindFirstChild("UpperTorso") or a.model:FindFirstChild("Torso")) or a.maoD
+				if ref then s.obj:PivotTo(ref.CFrame * s.off) end
+			end
 		end
 	end)
 end
