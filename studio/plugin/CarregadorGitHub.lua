@@ -105,7 +105,10 @@ local function shaDaBranch(repo, branch)
 		end
 		if string.len(sha) == 40 then
 			shas[branch] = sha
-			local et = res.Headers and (res.Headers["etag"] or res.Headers["ETag"])
+			local et = nil
+			for k, v in pairs(res.Headers or {}) do
+				if string.lower(k) == "etag" then et = v end
+			end
 			etags[branch] = et
 			return sha, nil
 		end
