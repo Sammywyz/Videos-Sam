@@ -688,6 +688,21 @@ local COSPLAYS = {
 	{nome = "Cosplay_Frisk", cabelo = "13850464674", camisa = 388525770, calca = 398634487, pele = Color3.fromRGB(240, 200, 160),
 		x = -30, z = -170, giro = 0, comp = "carrega", extra = {Rota = "entrada"}},
 }
+-- cosplay de Uma Musume (garotas cavalo): as TOP runners, as mais rapidas do servidor. So de fundo.
+-- Itens reais do catalogo (conferidos no Rolimon's em 21/12): cabelos Uma (perfectheart / S & J), rostos de anime,
+-- uniforme da Tracen (AniMedia: corpo, mangas e laco). Nao dependem da skin de nenhum jogador.
+local TRACEN = {Back = "117999570774643", Shoulders = "96080762166321,105037887892162", Neck = "84603803119078"}
+local function comTracen(t) for k, v in pairs(TRACEN) do t[k] = v end return t end
+local UMAS = {
+	{nome = "Cosplay_Mambo", cabelo = "85089179388152", aces = comTracen({Face = "124132743771000"}), pele = Color3.fromRGB(253, 220, 208),
+		x = 18, z = -6, giro = 180, comp = "topRunner", extra = {Atraso = 0}},
+	{nome = "Cosplay_Tachyon", cabelo = "72449679846922", aces = comTracen({Face = "99889903122043"}), pele = Color3.fromRGB(255, 207, 186),
+		x = 20, z = -2, giro = 180, comp = "topRunner", extra = {Atraso = 0.6}},
+	{nome = "Cosplay_SpecialWeek", cabelo = "133452871311353", aces = comTracen({}), pele = Color3.fromRGB(250, 222, 205),
+		x = 26, z = -420, giro = 0, comp = "topRunner", extra = {Atraso = 3, Volta = true}},
+	{nome = "Cosplay_GoldShip", cabelo = "140077032384595", aces = comTracen({}), pele = Color3.fromRGB(250, 225, 210),
+		x = 24, z = -424, giro = 0, comp = "topRunner", extra = {Atraso = 3.5, Volta = true}},
+}
 -- figurantes classicos (roupas do catalogo)
 local CLASSICOS = {
 	{nome = "Emo_Dark", cabelo = "7259123616", camisa = 607785314, calca = 398633812, pele = Color3.fromRGB(245, 230, 215), x = 24, z = 38, giro = 0, comp = "esteira", extra = {Esteira = 3}},
@@ -698,7 +713,10 @@ local CLASSICOS = {
 local function veste(f, papel)
 	emParalelo(function()
 		local d = Instance.new("HumanoidDescription")
-		d.HairAccessory = f.cabelo; d.Shirt = f.camisa; d.Pants = f.calca
+		d.HairAccessory = f.cabelo
+		if f.camisa then d.Shirt = f.camisa end
+		if f.calca then d.Pants = f.calca end
+		for tipo, ids in pairs(f.aces or {}) do d[tipo .. "Accessory"] = ids end
 		pele(d, f.pele)
 		local a = {Papel = papel, Comportamento = f.comp}
 		for k, val in pairs(f.extra or {}) do a[k] = val end
@@ -707,6 +725,7 @@ local function veste(f, papel)
 end
 for _, f in ipairs(COSPLAYS) do veste(f, "figurante") end
 for _, f in ipairs(CLASSICOS) do veste(f, "figurante") end
+for _, f in ipairs(UMAS) do veste(f, "figurante") end
 
 -- libera o Diretor assim que o Sam e a Mae existirem (figurantes continuam chegando)
 local t0 = os.clock()

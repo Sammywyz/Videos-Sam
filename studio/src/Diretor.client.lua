@@ -106,7 +106,7 @@ local function ovoNoChao(m, pos)
 	local c = m.PrimaryPart
 	m:PivotTo(CFrame.new(pos + V3(0, c and c.Size.Y / 2 or 1, 0)))
 end
-local function rastro(a, ligar)
+local function rastro(a, ligar, forte)
 	if not a.trilha then
 		local h = a.hrp
 		local a0 = Instance.new("Attachment"); a0.Position = V3(0, 1.1, 0); a0.Parent = h
@@ -114,9 +114,38 @@ local function rastro(a, ligar)
 		local tr = Instance.new("Trail"); tr.Attachment0 = a0; tr.Attachment1 = a1; tr.Lifetime = 0.35
 		tr.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 220, 255))
 		tr.Transparency = NumberSequence.new(0.35, 1); tr.LightEmission = 0.6; tr.FaceCamera = true; tr.Parent = h
+		if forte then -- TOP runner: rastro mais comprido e dourado
+			tr.Lifetime = 0.7; a0.Position = V3(0, 1.6, 0); a1.Position = V3(0, -2.2, 0)
+			tr.Color = ColorSequence.new(Color3.fromRGB(255, 240, 170), Color3.fromRGB(255, 120, 200))
+			tr.Transparency = NumberSequence.new(0.15, 1); tr.LightEmission = 0.8
+		end
 		a.trilha = tr
 	end
 	a.trilha.Enabled = ligar
+end
+-- TOP runner (cosplay de Uma Musume): vai e volta no corredor na velocidade maxima, pela faixa livre (x 16 a 28),
+-- sem chegar no bioma Neve (onde a cena principal acontece). Poeira forte no pe e rastro dourado.
+local function topRunner(a)
+	local m = a.model
+	task.wait(m:GetAttribute("Atraso") or 0)
+	local at = Instance.new("Attachment"); at.Position = V3(0, -2.6, 0); at.Parent = a.hrp
+	local e = Instance.new("ParticleEmitter"); e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Rate = 45; e.Lifetime = NumberRange.new(0.4, 0.8); e.Speed = NumberRange.new(2, 5); e.SpreadAngle = Vector2.new(40, 40)
+	e.Size = NumberSequence.new(1.2, 3.2); e.Transparency = NumberSequence.new(0.45, 1); e.Parent = at
+	rastro(a, true, true)
+	local ida = {V3(18, 0, -60), V3(18, 0, -420)}
+	local volta = {V3(26, 0, -380), V3(26, 0, -4)}
+	local primeiro = m:GetAttribute("Volta")
+	while m.Parent do
+		a:expressao("feliz")
+		if not primeiro then a:irPara(ida, "top"); e.Enabled = false; task.wait(0.4 + math.random() * 0.8); e.Enabled = true end
+		primeiro = false
+		a:irPara(volta, "top")
+		e.Enabled = false
+		a:acao(math.random() < 0.5 and "comemorar" or "acenar")
+		task.wait(0.6 + math.random())
+		e.Enabled = true
+	end
 end
 local function carrega(a)
 	local m = a.model
@@ -241,6 +270,7 @@ local function ambiente(a)
 	if tipo == "carrega" then carrega(a); return end
 	if tipo == "persegue" then persegue(a); return end
 	if tipo == "esteira" then naEsteira(a); return end
+	if tipo == "topRunner" then topRunner(a); return end
 	task.wait(math.random() * 2)
 	if tipo == "anda" then
 		local A, B = m:GetAttribute("AndaA"), m:GetAttribute("AndaB")

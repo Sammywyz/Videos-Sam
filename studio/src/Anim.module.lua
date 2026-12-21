@@ -273,6 +273,7 @@ local MODOS = { -- velocidade (studs/s), aceleracao, freio, marcha (0 andar 1 co
 	andar = {vel = 4.6, acel = 8, freio = 8, k = 0, ag = 0},
 	correr = {vel = 19, acel = 26, freio = 26, k = 1, ag = 0},
 	turbo = {vel = 34, acel = 40, freio = 40, k = 1, ag = 0}, -- quem upou velocidade na esteira
+	top = {vel = 50, acel = 60, freio = 60, k = 1, ag = 0}, -- TOP runners (cosplay Uma Musume): as mais rapidas do servidor
 	fininho = {vel = 2.8, acel = 6, freio = 6, k = 0, ag = 1},
 }
 

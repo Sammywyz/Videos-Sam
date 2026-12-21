@@ -24,3 +24,9 @@
   O kit pisca a tela branca no começo da cena (claquete) e anota no Output `[MARCA] 12.4s Sam irritado.png` pros principais.
   Expressão → desenho: raiva=irritado, susto=exclamacao, gritando=susto_tracos, medo=gotas_suor, triste=linhas_tristeza, feliz=coracoes, dormindo=zzz.
 - Ovo carregado: em pé, abraçado na altura da barriga (não no peito/rosto).
+
+## Cosplay de Uma Musume (pedido do Sam, 21/12)
+- Garotas cavalo (Mambo, Agnes Tachyon, Special Week, Gold Ship...) são as TOP runners, as mais rápidas do servidor.
+- Só de fundo, nunca protagonista. Correm mais rápido que todo mundo (modo "top", 50 studs/s) com rastro dourado e poeira forte.
+- Visual só com itens reais do catálogo (cabelos Uma, rostos de anime, uniforme da Tracen). Nada sugestivo.
+- Num vídeo sobre elas, elas podem virar o assunto, mas continuam sendo cosplayers (jogadoras), nunca a personagem original.
