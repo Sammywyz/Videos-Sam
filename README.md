@@ -10,6 +10,7 @@ Uma place fixa que se atualiza sozinha. Nada de baixar place nova a cada ajuste.
 - `studio/kit.json` diz onde cada script vai na place e qual modo roda: `teste`, `cena` ou `tour`.
 - `studio/plugin/CarregadorGitHub.lua` o plugin que puxa o código mais novo daqui e escreve na place.
 - `studio/build_place.py` monta a place `KitStudio.rbxlx` e o plugin `.rbxmx`.
+- `studio/REGRAS_DE_CENA.md` regras de direção e a lógica do jogo usada nas cenas.
 
 ### Como usar (Sam)
 

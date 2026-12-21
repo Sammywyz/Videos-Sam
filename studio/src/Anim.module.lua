@@ -64,36 +64,94 @@ local function pose_parado(t, s)
 	return p
 end
 
--- f = fase do passo (0..1), k = 0 andar / 1 correr, ag = 0..1 agachado (ponta do pe)
-local function pose_locomocao(f, k, ag)
-	local function L(a, b) return a + (b - a) * k end
-	local s, c = math.sin(TAU * f), math.cos(TAU * f)
+-- ================= ciclo de passos (andar / correr / ponta do pe) =================
+-- Cada perna tem apoio (pe no chao) e balanco (pe no ar). No apoio o quadril gira de +A ate -A de um jeito que o pe
+-- fica parado no chao (sem escorregar); o tamanho do ciclo sai disso (passada = 2 * perna * sen(A) / fracao de apoio).
+local function L3(a, b, c, k, ag) return (a + (b - a) * k) * (1 - ag) + c * ag end
+local function gait(k, ag)
+	-- amplitude do quadril (graus) e fracao do ciclo com o pe no chao: andar 0,62 / correr 0,25 (tem fase no ar)
+	return L3(30, 34, 20, k, ag), L3(0.62, 0.25, 0.7, k, ag)
+end
+local function suave(u) return 0.5 - 0.5 * math.cos(math.pi * math.clamp(u, 0, 1)) end
+-- uma perna: devolve angulo do quadril, joelho e tornozelo (extra) e o quanto ela esta no ar (0..1)
+local function perna(f, A, sf, k, ag)
+	local sA = math.sin(math.rad(A))
+	if f < sf then
+		local u = f / sf
+		local hip = math.deg(math.asin(sA * (1 - 2 * u)))          -- pe parado no chao
+		local knee = -(L3(10, 20, 32, k, ag) * math.sin(math.pi * u) + L3(4, 6, 30, k, ag))
+		local tor = -L3(22, 34, 10, k, ag) * suave((u - 0.7) / 0.3)  -- empurra com a ponta do pe no fim do apoio
+		return hip, knee, tor, 0
+	end
+	local u = (f - sf) / (1 - sf)
+	local hip = -A + 2 * A * suave(u) + L3(4, 10, 2, k, ag) * math.sin(math.pi * u) -- passa um pouco e volta
+	local knee = -(L3(62, 112, 70, k, ag) * math.sin(math.pi * (u ^ 0.7)) + L3(4, 6, 30, k, ag))
+	local tor = L3(10, 6, 12, k, ag) * math.sin(math.pi * u)            -- ponta do pe pra cima no ar
+	return hip, knee, tor, math.sin(math.pi * u)
+end
+
+-- altura (vertical) que a perna alcanca do quadril ate o pe, com coxa e canela de tamanho Lc
+local function alcance(hip, knee, incl, Lc)
+	local th = math.rad(incl + hip); local ts = math.rad(incl + hip + knee)
+	return Lc * (math.cos(th) + math.cos(ts))
+end
+
+-- f = fase do ciclo (0..1), k = 0 andar / 1 correr, ag = 0..1 agachado (ponta do pe), pl = tamanho da perna
+local function pose_locomocao(f, k, ag, pl)
+	pl = pl or 2
+	local A, sf = gait(k, ag)
+	local fR = (f + 0.5) % 1
+	local hipL, kneeL, torL, arL = perna(f, A, sf, k, ag)
+	local hipR, kneeR, torR, arR = perna(fR, A, sf, k, ag)
 	local p = {}
-	local incl = -(L(3, 13) + ag * 16)                 -- inclina pra frente
-	local hipA = L(30, 50) - ag * 4
-	local swL, swR = math.max(0, c), math.max(0, -c)   -- perna em balanco (indo pra frente)
-	local vies = -incl * 0.75 + ag * 22
-	local hipL = hipA * s + vies + L(0, 12) * swL
-	local hipR = -hipA * s + vies + L(0, 12) * swR
-	local kB, kA = L(6, 12) + ag * 45, L(45, 100) + ag * 10
-	local kneeL = -(kB + kA * swL ^ 1.4)
-	local kneeR = -(kB + kA * swR ^ 1.4)
-	p.LeftHip = v(hipL); p.RightHip = v(hipR)
+	local incl = -(L3(4, 14, 18, k, ag))                       -- tronco pra frente (mais na corrida)
+	local vies = -incl * 0.8                                    -- pernas acompanham a inclinacao
+	p.LeftHip = v(hipL + vies); p.RightHip = v(hipR + vies)
 	p.LeftKnee = v(kneeL); p.RightKnee = v(kneeR)
-	p.LeftAnkle = v(-(hipL + kneeL + incl) * 0.6); p.RightAnkle = v(-(hipR + kneeR + incl) * 0.6)
-	local armA = L(24, 62) * (1 - ag * 0.6)
-	local elb = L(14, 82) + ag * 55
-	p.LeftShoulder = v(-armA * s + ag * 30, 0, -L(5, 11))
-	p.RightShoulder = v(armA * s + ag * 30, 0, L(5, 11))
-	p.LeftElbow = v(elb + L(10, 22) * math.max(0, -s))
-	p.RightElbow = v(elb + L(10, 22) * math.max(0, s))
-	p.LeftWrist = v(L(4, -10) - ag * 20); p.RightWrist = v(L(4, -10) - ag * 20)
-	local tw = L(7, 14) * (1 - ag * 0.4)
-	p.Waist = v(-L(2, 6) - ag * 8, tw * s, 0)
-	p.Root = v(incl, -tw * 0.5 * s, L(3, 1.5) * s)
-	p.Neck = v(-incl * 0.6, -tw * 0.8 * s, 0)
-	p.RootPos = v(0, L(0.12, 0.3) * math.cos(2 * TAU * f) - L(0.04, 0.1) - ag * 0.55, 0)
+	-- pe paralelo ao chao + empurrao/ponta
+	p.LeftAnkle = v(-(hipL + vies + kneeL + incl) + torL)
+	p.RightAnkle = v(-(hipR + vies + kneeR + incl) + torR)
+	-- altura do quadril sai das pernas: o pe que esta no chao fica no chao (sem afundar nem flutuar).
+	-- andar sobe no meio do passo (perna reta), correr desce quando o joelho dobra e sobe no ar.
+	local Lc = pl * 0.5
+	local eL = alcance(hipL + vies, kneeL, incl, Lc)
+	local eR = alcance(hipR + vies, kneeR, incl, Lc)
+	local bob
+	local noChaoL, noChaoR = f < sf, fR < sf
+	if noChaoL and noChaoR then bob = math.max(eL, eR) -- o pe de tras sobe na ponta
+	elseif noChaoL then bob = eL
+	elseif noChaoR then bob = eR
+	else
+		-- no ar (corrida): sai do pe que levantou e cai no pe que vai pisar, num arco
+		local saiu, vai, u
+		if f >= sf and f < 0.5 then saiu, vai, u = f, fR, (f - sf) / (0.5 - sf) else saiu, vai, u = fR, f, (fR - sf) / (0.5 - sf) end
+		local h1, k1 = perna(sf, A, sf, k, ag)
+		local h2, k2 = perna(0, A, sf, k, ag)
+		local e1, e2 = alcance(h1 + vies, k1, incl, Lc), alcance(h2 + vies, k2, incl, Lc)
+		bob = e1 + (e2 - e1) * u + L3(0, 0.15, 0, k, ag) * math.sin(math.pi * math.clamp(u, 0, 1))
+	end
+	bob = bob - 2 * Lc
+	local s = (hipL - hipR) / (2 * A)                           -- -1..1, perna esquerda na frente = +1
+	local tw = L3(6, 10, 4, k, ag)
+	p.RootPos = v(0, bob, 0)
+	p.Root = v(incl, -tw * s, L3(3.5, 2, 1, k, ag) * (arL - arR))  -- gira com a perna da frente e cai pro lado da perna no ar
+	p.Waist = v(-L3(1, 4, 8, k, ag), tw * 1.6 * s, -L3(3.5, 2, 1, k, ag) * (arL - arR) * 0.6) -- ombro contra o quadril
+	p.Neck = v(-incl * 0.7, -tw * 0.6 * s, 0)
+	-- bracos opostos as pernas, cotovelo mais dobrado na corrida
+	local armA = L3(26, 58, 10, k, ag)
+	local frente = L3(4, 14, 24, k, ag)
+	p.LeftShoulder = v(-armA * s + frente, 0, -L3(5, 12, 10, k, ag))
+	p.RightShoulder = v(armA * s + frente, 0, L3(5, 12, 10, k, ag))
+	local elb = L3(14, 84, 70, k, ag)
+	p.LeftElbow = v(elb + L3(14, 20, 6, k, ag) * math.max(0, -s))
+	p.RightElbow = v(elb + L3(14, 20, 6, k, ag) * math.max(0, s))
+	p.LeftWrist = v(L3(4, -8, -18, k, ag)); p.RightWrist = v(L3(4, -8, -18, k, ag))
 	return p
+end
+-- distancia (studs) que o corpo anda em um ciclo inteiro (dois passos)
+local function tamanhoCiclo(pernaLen, k, ag)
+	local A, sf = gait(k, ag)
+	return 2 * pernaLen * math.sin(math.rad(A)) / sf
 end
 
 -- ================= acoes (keyframes) =================
@@ -210,9 +268,10 @@ local POSTURAS = {
 }
 
 local MODOS = { -- velocidade (studs/s), aceleracao, freio, marcha (0 andar 1 correr), agachado
-	andar = {vel = 6, acel = 10, freio = 9, k = 0, ag = 0},
-	correr = {vel = 19, acel = 30, freio = 26, k = 1, ag = 0},
-	fininho = {vel = 3.6, acel = 7, freio = 6, k = 0, ag = 1},
+	andar = {vel = 4.6, acel = 8, freio = 8, k = 0, ag = 0},
+	correr = {vel = 19, acel = 26, freio = 26, k = 1, ag = 0},
+	turbo = {vel = 34, acel = 40, freio = 40, k = 1, ag = 0}, -- quem upou velocidade na esteira
+	fininho = {vel = 2.8, acel = 6, freio = 6, k = 0, ag = 1},
 }
 
 -- ================= mistura =================
@@ -409,9 +468,11 @@ function Anim:passo(dt)
 	self.yaw = self.yaw + self.yawVel * dt
 	-- ===== marcha =====
 	local su = 1 - math.exp(-5 * dt)
-	self.k = self.k + (self.kAlvo - self.k) * su
+	-- correr so vira corrida de verdade com velocidade (acelerando sai andando, freando volta a andar)
+	local kVel = math.clamp((self.vel - 4) / 9, 0, 1)
+	self.k = self.k + (math.min(self.kAlvo, kVel) - self.k) * (1 - math.exp(-7 * dt))
 	self.ag = self.ag + (self.agAlvo - self.ag) * su
-	local ciclo = self.perna * (2.0 + 2.9 * self.k) * (1 - 0.12 * self.ag)
+	local ciclo = tamanhoCiclo(self.perna, self.k, self.ag)
 	self.fase = (self.fase + self.vel * dt / ciclo) % 1
 	local giroPasso = 0
 	if self.vel < 1 then giroPasso = math.clamp(math.abs(self.yawVel) / 4, 0, 0.45) end
@@ -424,7 +485,7 @@ function Anim:passo(dt)
 
 	-- ===== camadas =====
 	local pose = pose_parado(self.t, self.semente)
-	if self.wLoc > 0.001 then aplica(pose, pose_locomocao(self.fase, self.k, self.ag), self.wLoc) end
+	if self.wLoc > 0.001 then aplica(pose, pose_locomocao(self.fase, self.k, self.ag, self.perna), self.wLoc) end
 	for _, ps in pairs(self.posturas) do
 		ps.w = ps.w + (ps.alvo - ps.w) * (1 - math.exp(-7 * dt))
 		aplica(pose, ps.pose, ps.w)

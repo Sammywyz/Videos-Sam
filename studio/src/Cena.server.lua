@@ -89,7 +89,7 @@ end
 -- ---------- RETANGULO DOS PLOTS: x -104..104, z 0..88 ----------
 local area = Instance.new("Folder", mapa); area.Name = "AreaPlots"
 local RX, RZ = 104, 88
-local CORR = 32 -- meia largura do corredor (x -32..32)
+local CORR = 40 -- meia largura do corredor (x -40..40)
 chao(-RX, RX, 0, RZ, rgb(40, 170, 40), rgb(30, 150, 30), area)
 parede(-RX - T/2, RZ + T/2, RX + T/2, RZ + T/2, area)          -- fundo
 parede(-RX - T/2, -T/2, -RX - T/2, RZ + T/2, area)             -- esquerda
@@ -117,6 +117,23 @@ local function placa(pos, rot, texto, m, semPoste)
 	end
 	return p
 end
+-- filhote acordado (de bloco, pequeno) com quanto ele rende por segundo em cima
+local function filhote(pos, cor, rot, renda, pai)
+	local m = Instance.new("Model"); m.Name = "Filhote"; m.Parent = pai
+	local cf = CFrame.new(pos) * CFrame.Angles(0, rot, 0)
+	part("Corpo", Vector3.new(2, 1.6, 2.6), cf * CFrame.new(0, 1.1, 0), cor, nil, nil, m)
+	local cab = part("Cabeca", Vector3.new(1.8, 1.7, 1.6), cf * CFrame.new(0, 2.1, -1.6), cor, nil, nil, m)
+	for _, sx in ipairs({-0.45, 0.45}) do
+		part("Olho", Vector3.new(0.42, 0.5, 0.1), cf * CFrame.new(sx, 2.3, -2.42), rgb(255, 255, 255), Enum.Material.SmoothPlastic, nil, m)
+		part("Pupila", Vector3.new(0.22, 0.3, 0.1), cf * CFrame.new(sx, 2.25, -2.48), rgb(20, 20, 20), Enum.Material.SmoothPlastic, nil, m)
+		part("Orelha", Vector3.new(0.4, 0.6, 0.4), cf * CFrame.new(sx * 1.4, 3.1, -1.4), cor, nil, nil, m)
+	end
+	for _, q in ipairs({{-0.6, -0.8}, {0.6, -0.8}, {-0.6, 0.8}, {0.6, 0.8}}) do part("Pata", Vector3.new(0.6, 0.4, 0.7), cf * CFrame.new(q[1], 0.2, q[2]), cor, nil, nil, m) end
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.fromScale(4, 1.2); bb.StudsOffset = Vector3.new(0, 2.2, 0); bb.Adornee = cab; bb.Parent = m
+	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "+$" .. renda .. "/s"; tl.TextScaled = true
+	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(90, 255, 90); tl.TextStrokeTransparency = 0; tl.Parent = bb
+	return m
+end
 -- plot: retangulo cercado com abertura virada pro centro do retangulo
 local function plot(cx, cz, w, d, abre, dono, idx)
 	local m = Instance.new("Model"); m.Name = "Plot_" .. dono; m.Parent = area
@@ -135,8 +152,13 @@ local function plot(cx, cz, w, d, abre, dono, idx)
 			cerca(l[1], l[2], m)
 		end
 	end
-	for k = 1, 3 + (idx % 3) do
+	for k = 1, 2 + (idx % 2) do
 		ovo(Vector3.new(cx + math.random(-w/2 + 4, w/2 - 4), 0, cz + math.random(-d/2 + 4, d/2 - 4)), coresOvo[(idx + k) % #coresOvo + 1], "basico", m)
+	end
+	-- ovos que ja chocaram: filhotes gerando dinheiro ate virar adulto
+	for k = 1, 2 do
+		filhote(Vector3.new(cx + math.random(-w/2 + 5, w/2 - 5), 0, cz + math.random(-d/2 + 5, d/2 - 5)),
+			coresOvo[(idx + k + 2) % #coresOvo + 1]:Lerp(rgb(255, 255, 255), 0.25), math.rad(math.random(0, 359)), 5 * (idx + k), m)
 	end
 	return m
 end
@@ -147,20 +169,12 @@ plot(-82, 22, 34, 30, "leste", nomes[6], 6)
 plot(82, 22, 34, 30, "oeste", nomes[7], 7)
 -- barraca "Sell Eggs" no canto: lado esquerdo da entrada do corredor, encostada na parede da frente
 local barraca = Instance.new("Model", area); barraca.Name = "SellEggs"
-local BX, BZ = -46, 7
+local BX, BZ = -54, 7
 part("Balcao", Vector3.new(14, 4, 5), CFrame.new(BX, 2, BZ), rgb(200, 60, 60), nil, nil, barraca)
 part("Toldo", Vector3.new(16, 1, 8), CFrame.new(BX, 9, BZ), rgb(255, 255, 255), nil, nil, barraca)
 for _, sx in ipairs({-7, 7}) do part("Pilar", Vector3.new(0.8, 9, 0.8), CFrame.new(BX + sx, 4.5, BZ - 2), MADEIRA, nil, nil, barraca) end
 local pl = placa(Vector3.new(BX, 13, BZ), 0, "SELL EGGS", barraca, true); pl.Size = Vector3.new(14, 4, 0.5)
--- tira ovos soltos do caminho do Sam dentro do plot da esquerda
-for _, m in ipairs(area:GetDescendants()) do
-	if m:IsA("Model") and m.Name == "Ovo_basico" and m.Parent and m.Parent.Name == "Plot_" .. nomes[6] then
-		local p = m:GetPivot().Position
-		if math.abs(p.Z - 22) < 5 then m:PivotTo(m:GetPivot() + Vector3.new(0, 0, (p.Z >= 22) and 9 or -9)) end
-	end
-end
-
--- ---------- CORREDOR DOS BIOMAS: x -32..32, z 0 ate -540 ----------
+-- ---------- CORREDOR DOS BIOMAS: x -40..40, z 0 ate -1080 (bem comprido) ----------
 local corredor = Instance.new("Folder", mapa); corredor.Name = "CorredorBiomas"
 local biomas = { -- nome, chao1, chao2, parede1, parede2, cor do ovo, material do ovo
 	{"Floresta", rgb(40,140,40), rgb(30,120,30), TERRA1, TERRA2, rgb(120,220,120)},
@@ -173,7 +187,7 @@ local biomas = { -- nome, chao1, chao2, parede1, parede2, cor do ovo, material d
 	{"Cristal", rgb(150,220,240), rgb(120,200,230), rgb(110,160,220), rgb(90,140,200), rgb(120,255,255)},
 	{"Cosmico", rgb(40,20,70), rgb(25,10,50), rgb(50,25,90), rgb(30,15,60), rgb(210,120,255)},
 }
-local SEG = 64
+local SEG = 120
 -- bicho dormindo de bloco (corpo, cabeca, patas, olhos fechados e "Zzz")
 local function bicho(pos, cor, rot)
 	local m = Instance.new("Model"); m.Name = "BichoDormindo"; m.Parent = corredor
@@ -196,19 +210,120 @@ for bi, b in ipairs(biomas) do
 	parede(-CORR - T/2, z1, -CORR - T/2, z0, f, b[4], b[5])
 	parede(CORR + T/2, z1, CORR + T/2, z0, f, b[4], b[5])
 	placa(Vector3.new(-CORR + 6, 7, z1 - 4), 0, b[1], f)
-	for k = 1, 5 do
-		local tipo = (k == 5 and bi >= 6) and "secreto" or "basico"
-		ovo(Vector3.new(math.random(-26, 26), 0, math.random(z0 + 6, z1 - 6)), b[6], tipo, f)
+	-- no bioma da cena (Neve) o meio fica livre pro dragao e pra correria; ovos e bichos vao pras beiradas
+	-- e ninguem fica na faixa x 16..28, por onde os figurantes passam correndo com ovo
+	local function xLivre(m)
+		if b[1] == "Neve" then return math.random(29, CORR - 4) end
+		local x = math.random(-CORR + m, CORR - m)
+		if x > 16 and x < 28 then x = -x end
+		return x
 	end
-	for k = 1, 2 do bicho(Vector3.new(math.random(-24, 24), 0, math.random(z0 + 10, z1 - 10)), b[6]:Lerp(rgb(255,255,255), 0.3), math.rad(math.random(0, 359))) end
+	for k = 1, 8 do
+		local tipo = (k == 8 and bi >= 6) and "secreto" or "basico"
+		ovo(Vector3.new(xLivre(6), 0, math.random(z0 + 6, z1 - 6)), b[6], tipo, f)
+	end
+	for k = 1, 3 do bicho(Vector3.new(xLivre(8), 0, math.random(z0 + 10, z1 - 10)), b[6]:Lerp(rgb(255,255,255), 0.3), math.rad(math.random(0, 359))) end
 end
 parede(-CORR - T/2, -#biomas * SEG - T/2, CORR + T/2, -#biomas * SEG - T/2, corredor, biomas[#biomas][4], biomas[#biomas][5]) -- fim do corredor
 
--- ovo dourado no plot da esquerda (dono: Theo_Pro)
-
--- ovo dourado no plot da esquerda (dono: Theo_Pro). Menor, pra caber na mao
-local ovoDouradoM = ovo(Vector3.new(-86, 0, 22), rgb(255, 200, 40), "divino", mapa, 0.75)
+-- ===== dragao de gelo dormindo no bioma Neve, com o ovo dourado no ninho (o "bicho de verdade" da cena) =====
+local function dragao(base)
+	local m = Instance.new("Model"); m.Name = "Dragao"; m.Parent = mapa
+	local CORPO, BARRIGA, CHIFRE = rgb(150, 205, 245), rgb(235, 246, 255), rgb(250, 250, 255)
+	local ESPINHO, ESCURO, BOCHECHA = rgb(100, 165, 230), rgb(30, 40, 70), rgb(255, 150, 190)
+	local function bola(nome, tam, rel, cor, mat, extra)
+		local p = Instance.new("Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false
+		p.Size = tam; p.CFrame = base * rel; p.Color = cor; p.Material = mat or Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = p
+		if extra then for k, x in pairs(extra) do p:SetAttribute(k, x) end end
+		p.Parent = m; return p
+	end
+	local function bloco(nome, tam, rel, cor, classe, mat)
+		local p = Instance.new(classe or "Part"); p.Name = nome; p.Anchored = true; p.CanCollide = false
+		p.Size = tam; p.CFrame = base * rel; p.Color = cor; p.Material = mat or Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = m; return p
+	end
+	local R = CFrame.Angles; local C = CFrame.new
+	-- corpo deitado (frente = -Z), barriga, peito
+	bola("Corpo", Vector3.new(7.5, 5.4, 11), C(0, 2.9, 0), CORPO, nil, {Respira = 1})
+	bola("Peito", Vector3.new(5, 3.8, 3.4), C(0, 2.5, -4.6), BARRIGA, nil, {Respira = 1})
+	-- cabeca apoiada nas patas
+	local cab = bola("Cabeca", Vector3.new(5.6, 4.8, 5.2), C(0, 2.7, -8), CORPO)
+	bola("Focinho", Vector3.new(3.8, 2.5, 3.4), C(0, 2, -10.4), CORPO)
+	bola("FocinhoClaro", Vector3.new(3.2, 1.3, 2.6), C(0, 1.35, -10.7), BARRIGA)
+	for _, sx in ipairs({-1, 1}) do
+		bola("Narina", Vector3.new(0.4, 0.3, 0.3), C(sx * 0.7, 2.75, -11.95), ESCURO)
+		-- olhos fechados (risquinho curvo) e bochecha rosada
+		bloco("OlhoFechado", Vector3.new(1.1, 0.16, 0.12), C(sx * 1.35, 3.55, -10.18) * R(0, sx * 0.25, sx * -0.28), ESCURO)
+		bola("Bochecha", Vector3.new(1, 0.55, 0.2), C(sx * 1.95, 2.85, -9.85) * R(0, sx * 0.45, 0), BOCHECHA, Enum.Material.SmoothPlastic)
+		-- chifres pra tras
+		bola("Chifre", Vector3.new(0.75, 0.75, 2.8), C(sx * 1.4, 5.1, -6.9) * R(math.rad(30), sx * math.rad(-12), 0), CHIFRE)
+		bola("ChifrePonta", Vector3.new(0.45, 0.45, 1.4), C(sx * 1.55, 5.75, -5.45) * R(math.rad(50), sx * math.rad(-14), 0), CHIFRE)
+		-- orelha/barbatana
+		bloco("Orelha", Vector3.new(0.3, 1.6, 1.8), C(sx * 2.7, 3.9, -7.2) * R(0, 0, sx * math.rad(-40)), ESPINHO, "WedgePart")
+		-- patas da frente (a cabeca deita nelas) com garrinhas
+		bola("PataFrente", Vector3.new(1.9, 1.4, 3.6), C(sx * 1.9, 0.75, -9.4), CORPO)
+		for g = -1, 1 do bola("Garra", Vector3.new(0.4, 0.4, 0.5), C(sx * 1.9 + g * 0.55, 0.45, -11.15), CHIFRE) end
+		-- coxas e pes de tras
+		bola("Coxa", Vector3.new(2.8, 3.4, 4.4), C(sx * 3.4, 2.1, 2.4), CORPO)
+		bola("PeTras", Vector3.new(2, 1, 3.2), C(sx * 3.6, 0.5, 0.2), CORPO)
+		for g = -1, 1 do bola("Garra", Vector3.new(0.4, 0.4, 0.5), C(sx * 3.6 + g * 0.55, 0.35, -1.45), CHIFRE) end
+		-- asinhas dobradas nas costas
+		bloco("AsaOsso", Vector3.new(0.45, 0.45, 4.4), C(sx * 2.7, 5.6, 0.4) * R(math.rad(-10), 0, sx * math.rad(-35)), ESPINHO)
+		bloco("AsaPele", Vector3.new(0.2, 2.4, 4), C(sx * 3.3, 4.7, 0.6) * R(math.rad(-10), 0, sx * math.rad(-35)), ESPINHO:Lerp(CORPO, 0.4))
+	end
+	-- espinhos de gelo nas costas (diminuindo)
+	for i = 0, 5 do
+		local e = bloco("Espinho", Vector3.new(0.5, 1.7 - i * 0.18, 1.7 - i * 0.15), C(0, 5.55 - i * 0.25, -4 + i * 1.9), ESPINHO, "WedgePart", Enum.Material.Glass)
+		e.Transparency = 0.15
+	end
+	-- rabo enrolado do lado, terminando em cristal
+	local rabo = {{0, 2.4, 5.6, 3.2}, {1.3, 2, 7.6, 2.8}, {3.1, 1.6, 8.8, 2.4}, {5, 1.3, 8.8, 2.1}, {6.4, 1.1, 7.4, 1.8}, {7, 0.9, 5.4, 1.5}, {6.9, 0.75, 3.4, 1.2}}
+	for _, r in ipairs(rabo) do bola("Rabo", Vector3.new(r[4], r[4] * 0.85, r[4]), C(r[1], r[2], r[3]), CORPO) end
+	local ponta = bloco("RaboCristal", Vector3.new(1.2, 1.2, 1.8), C(6.8, 0.9, 2) * R(0, math.rad(45), math.rad(45)), rgb(170, 240, 255), nil, Enum.Material.Neon)
+	ponta.Transparency = 0.2
+	local luz = Instance.new("PointLight"); luz.Color = rgb(160, 220, 255); luz.Range = 16; luz.Brightness = 1.2; luz.Parent = cab
+	-- "Zzz" (o cliente faz subir e sumir)
+	local bb = Instance.new("BillboardGui"); bb.Name = "Zzz"; bb.Size = UDim2.fromScale(4, 2.5); bb.StudsOffset = Vector3.new(1.5, 4.5, 0); bb.Adornee = cab; bb.Parent = cab
+	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "Zzz"; tl.TextScaled = true
+	tl.Font = Enum.Font.FredokaOne; tl.TextColor3 = rgb(255, 255, 255); tl.TextStrokeTransparency = 0; tl.Parent = bb
+	-- ninho de neve e cristais em volta
+	for i = 0, 15 do
+		local a = i / 16 * math.pi * 2
+		-- abertura na frente do focinho (por onde o ovo sai)
+		if math.sin(a) > -0.85 then
+		local pn = base * C(math.cos(a) * 10, 0.4, -4 + math.sin(a) * 13)
+		local n = Instance.new("Part"); n.Name = "NinhoNeve"; n.Anchored = true; n.Size = Vector3.new(4, 1.6 + (i % 3) * 0.4, 4); n.CFrame = pn
+		n.Color = rgb(245, 250, 255); n.Material = Enum.Material.Snow
+		local me = Instance.new("SpecialMesh"); me.MeshType = Enum.MeshType.Sphere; me.Parent = n; n.Parent = m
+		end
+	end
+	for i, c in ipairs({{-10, 4, 30}, {11, -8, -25}, {-8, -15, 15}, {9, 8, -40}}) do
+		local cr = Instance.new("Part"); cr.Name = "Cristal"; cr.Anchored = true; cr.Size = Vector3.new(1.4, 5 + i, 1.4)
+		cr.CFrame = base * C(c[1], 2.2 + i * 0.4, c[2]) * R(0, math.rad(i * 37), math.rad(c[3])); cr.Material = Enum.Material.Neon
+		cr.Color = rgb(150, 225, 255); cr.Transparency = 0.25; cr.Parent = m
+	end
+	return m
+end
+-- dragao deitado olhando pro meio do corredor (cabeca pra +X), no bioma Neve (z -480..-600)
+local NINHO = Vector3.new(-14, 0, -556)
+dragao(CFrame.new(NINHO) * CFrame.Angles(0, math.rad(-90), 0))
+-- ovo dourado bem na frente do focinho (menor, pra caber na mao)
+local ovoDouradoM = ovo(Vector3.new(0, 0, -556), rgb(255, 200, 40), "divino", mapa, 0.75)
 ovoDouradoM.Name = "OvoDourado"
+mapa:SetAttribute("Ninho", NINHO)
+-- ovos que os figurantes carregam correndo (o cliente poe na mao deles)
+for _, n in ipairs({"Jogador_12", "Cosplay_Frisk"}) do
+	local om = ovo(Vector3.new(0, -20, 0), coresOvo[#n % #coresOvo + 1], "basico", mapa, 0.65); om.Name = "OvoDe_" .. n
+end
+
+-- corredor parece maior: neblina azulada no fundo
+local Lighting = game:GetService("Lighting")
+local atm = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+atm.Density = 0.32; atm.Offset = 0.15; atm.Color = rgb(200, 220, 255); atm.Decay = rgb(120, 140, 180); atm.Glare = 0.2; atm.Haze = 1.6
+atm.Parent = Lighting
 
 -- ===== atores =====
 local pastaAtores = Instance.new("Folder"); pastaAtores.Name = "Atores"; pastaAtores.Parent = workspace
@@ -288,13 +403,13 @@ local function emParalelo(f) tarefas = tarefas + 1; task.spawn(function() local 
 -- principais
 emParalelo(function()
 	local d = doUsuario(SAM_ID)
-	if d then criaAtor(d, "Sam", -34, 38, 0, {Papel = "principal"}) end
+	if d then criaAtor(d, "Sam", 14, -500, 0, {Papel = "principal"}) end
 end)
 emParalelo(function()
 	local d = Instance.new("HumanoidDescription")
 	d.HairAccessory = "2956239660"; d.Shirt = 144076436; d.Pants = 398634487
 	pele(d, Color3.fromRGB(234, 184, 146))
-	criaAtor(d, "Mae", -5, 46, 0, {Papel = "principal"})
+	criaAtor(d, "Mae", 24, -720, 180, {Papel = "principal"})
 end)
 
 -- jogadores reais (ids que o Sam mandou) como figurantes
@@ -310,8 +425,8 @@ local LUGARES = { -- x, z, giro, comportamento, extras
 	{20, 44, 0, "anda", {AndaA = V(20, 0, 44), AndaB = V(60, 0, 40)}},
 	{-14, 30, 0, "conversa", {Par = "Jogador_10"}},
 	{-10, 26, 0, "conversa", {Par = "Jogador_9"}},
-	{-49, 12.5, 0, "parado"}, -- comprando na barraca
-	{-18, -40, 0, "anda", {AndaA = V(-18, 0, -30), AndaB = V(-18, 0, -110)}},
+	{-57, 12.5, 0, "parado"}, -- comprando na barraca
+	{22, -930, 0, "carrega", {Rota = "fundo"}}, -- rouba ovo la no fundo e leva pro plot correndo turbo
 }
 for i, id in ipairs(JOGADORES) do
 	emParalelo(function()
@@ -332,14 +447,14 @@ local COSPLAYS = {
 	{nome = "Cosplay_Sans", cabelo = "", camisa = 4608275365, calca = 315964942, pele = Color3.fromRGB(245, 245, 245),
 		x = 60, z = 33, giro = 0, comp = "conversa", extra = {Par = "Cosplay_Chara"}},
 	{nome = "Cosplay_Frisk", cabelo = "13850464674", camisa = 388525770, calca = 398634487, pele = Color3.fromRGB(240, 200, 160),
-		x = 18, z = -80, giro = 0, comp = "anda", extra = {AndaA = V(18, 0, -50), AndaB = V(18, 0, -140)}},
+		x = -30, z = -170, giro = 0, comp = "carrega", extra = {Rota = "entrada"}},
 }
 -- figurantes classicos (roupas do catalogo)
 local CLASSICOS = {
 	{nome = "Emo_Dark", cabelo = "7259123616", camisa = 607785314, calca = 398633812, pele = Color3.fromRGB(245, 230, 215), x = -80, z = 64, giro = 160, comp = "parado"},
 	{nome = "Bia_Kawaii", cabelo = "6413290259", camisa = 398634295, calca = 144076512, pele = Color3.fromRGB(245, 230, 215), x = -60, z = 44, giro = 120, comp = "parado"},
-	{nome = "Gu_Gamer", cabelo = "6823338112", camisa = 382537702, calca = 398634487, pele = Color3.fromRGB(245, 205, 60), x = 40, z = 20, giro = 220, comp = "parado"},
-	{nome = "Duda_Tranca", cabelo = "4684968628", camisa = 855778084, calca = 144076760, pele = Color3.fromRGB(175, 120, 80), x = -20, z = -140, giro = 10, comp = "parado"},
+	{nome = "Gu_Gamer", cabelo = "6823338112", camisa = 382537702, calca = 398634487, pele = Color3.fromRGB(245, 205, 60), x = -30, z = -182, giro = 0, comp = "persegue", extra = {Alvo = "Cosplay_Frisk"}},
+	{nome = "Duda_Tranca", cabelo = "4684968628", camisa = 855778084, calca = 144076760, pele = Color3.fromRGB(175, 120, 80), x = 22, z = -945, giro = 0, comp = "persegue", extra = {Alvo = "Jogador_12"}},
 }
 local function veste(f, papel)
 	emParalelo(function()

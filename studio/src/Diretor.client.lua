@@ -42,7 +42,9 @@ RunS:BindToRenderStep("CameraCena", Enum.RenderPriority.Camera.Value + 1, functi
 	local alvo = s.alvo()
 	local off = s.de:Lerp(s.para or s.de, e)
 	if s.rel then off = CFrame.Angles(0, s.rel.yaw, 0):VectorToWorldSpace(off) end
-	local cf = CFrame.lookAt(alvo + off, alvo + (s.mira or V3(0, -0.3, 0)))
+	local mira = s.mira or V3(0, -0.3, 0)
+	if s.rel and s.miraRel then mira = CFrame.Angles(0, s.rel.yaw, 0):VectorToWorldSpace(mira) end
+	local cf = CFrame.lookAt(alvo + off, alvo + mira)
 	if tremida > 0 then cf = cf * CFrame.new((math.random() - 0.5) * tremida, (math.random() - 0.5) * tremida, 0) end
 	if s.suave and s.inicio then cam.CFrame = cam.CFrame:Lerp(cf, s.suave) else cam.CFrame = cf; s.inicio = true end
 	local f0 = s.f0 or 50
@@ -81,9 +83,91 @@ local function legenda(txt)
 end
 
 -- ================= figurantes vivos =================
+-- logica do Steal an Egg: quem upou velocidade na esteira rouba ovo dos bichos no corredor e leva correndo pro plot;
+-- no caminho outro jogador corre atras pra roubar (do plot ninguem pega, so pagando Robux).
+local ROTAS = {
+	fundo = {V3(22, 0, -930), V3(22, 0, -20), V3(40, 0, 28), V3(40, 0, 62)},
+	entrada = {V3(-30, 0, -170), V3(-30, 0, -12), V3(-40, 0, 28), V3(-40, 0, 62)},
+}
+local estado = {}
+local function ovoNoChao(m, pos)
+	local c = m.PrimaryPart
+	m:PivotTo(CFrame.new(pos + V3(0, c and c.Size.Y / 2 or 1, 0)))
+end
+local function rastro(a, ligar)
+	if not a.trilha then
+		local h = a.hrp
+		local a0 = Instance.new("Attachment"); a0.Position = V3(0, 1.1, 0); a0.Parent = h
+		local a1 = Instance.new("Attachment"); a1.Position = V3(0, -1.6, 0); a1.Parent = h
+		local tr = Instance.new("Trail"); tr.Attachment0 = a0; tr.Attachment1 = a1; tr.Lifetime = 0.35
+		tr.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 220, 255))
+		tr.Transparency = NumberSequence.new(0.35, 1); tr.LightEmission = 0.6; tr.FaceCamera = true; tr.Parent = h
+		a.trilha = tr
+	end
+	a.trilha.Enabled = ligar
+end
+local function carrega(a)
+	local m = a.model
+	local rota = ROTAS[m:GetAttribute("Rota") or ""]
+	local ovoM = workspace:WaitForChild("Mapa"):WaitForChild("OvoDe_" .. m.Name, 10)
+	if not (rota and ovoM) then return end
+	local st = {comOvo = false}; estado[m.Name] = st
+	local inicio, fim = rota[1], rota[#rota]
+	local ida, volta = {}, {}
+	for i = 2, #rota do table.insert(ida, rota[i]) end
+	for i = #rota - 1, 1, -1 do table.insert(volta, rota[i]) end
+	while m.Parent do
+		local noChao = inicio + V3(0, 0, -2.2) -- ovo do bicho, la pro fundo do corredor
+		ovoNoChao(ovoM, noChao)
+		a:virarPara(noChao, true)
+		a:acao("pegar", {eventos = {pega = function() a:segurar(ovoM, OVO_NA_MAO); a:postura("segurarOvo", true); st.comOvo = true end}})
+		rastro(a, true)
+		a:irPara(ida, "turbo")
+		a:segurar(nil); a:postura("segurarOvo", false); st.comOvo = false; rastro(a, false)
+		ovoNoChao(ovoM, fim + V3(math.random(-6, 6), 0, math.random(-2, 4)))
+		a:acao("comemorar")
+		task.wait(1 + math.random())
+		a:irPara(volta, "correr")
+		task.wait(1 + math.random() * 2)
+	end
+end
+local function persegue(a)
+	local m = a.model
+	local nomeAlvo = m:GetAttribute("Alvo") or ""
+	local esp = 0
+	while not (atores[nomeAlvo] and estado[nomeAlvo]) and esp < 30 do task.wait(0.5); esp = esp + 0.5 end
+	local alvo, st = atores[nomeAlvo], estado[nomeAlvo]
+	if not (alvo and st) then return end
+	local casa = a.pos
+	while m.Parent do
+		while not st.comOvo do
+			task.wait(0.3)
+			if math.random() < 0.03 then a:acao("olharLados") end
+		end
+		-- viu o ovo: aponta e corre atras, mas o outro upou mais velocidade e escapa
+		a:olhar(alvo); a:virarPara(alvo, true)
+		a:acao("apontar")
+		local t0 = os.clock()
+		while st.comOvo and os.clock() - t0 < 6 do
+			a:irPara({alvo.pos}, "correr", true)
+			task.wait(0.25)
+		end
+		local dir = (alvo.pos - a.pos)
+		dir = dir.Magnitude > 0.1 and dir.Unit or V3(0, 0, 1)
+		a:irPara({a.pos + dir * 4}, "correr")
+		a:olhar(nil)
+		a:acao("olharLados")
+		task.wait(0.6)
+		a:irPara({casa}, "correr")
+		a:virarPara(casa + V3(0, 0, 10))
+		while st.comOvo do task.wait(0.3) end
+	end
+end
 local function ambiente(a)
 	local m = a.model
 	local tipo = m:GetAttribute("Comportamento") or "parado"
+	if tipo == "carrega" then carrega(a); return end
+	if tipo == "persegue" then persegue(a); return end
 	task.wait(math.random() * 2)
 	if tipo == "anda" then
 		local A, B = m:GetAttribute("AndaA"), m:GetAttribute("AndaB")
@@ -128,33 +212,77 @@ pasta.ChildAdded:Connect(function(m)
 	if a and m:GetAttribute("Papel") == "figurante" then task.spawn(ambiente, a) end
 end)
 
+-- ================= dragao dormindo (respira e solta Zzz) =================
+task.spawn(function()
+	local dr = workspace:WaitForChild("Mapa"):WaitForChild("Dragao", 15)
+	if not dr then return end
+	local resp = {}
+	for _, p in ipairs(dr:GetDescendants()) do
+		if p:IsA("BasePart") and p:GetAttribute("Respira") then
+			local me = p:FindFirstChildOfClass("SpecialMesh"); if me then table.insert(resp, me) end
+		end
+	end
+	local cab = dr:FindFirstChild("Cabeca")
+	local z = cab and cab:FindFirstChild("Zzz")
+	local tl = z and z:FindFirstChildOfClass("TextLabel")
+	RunS.RenderStepped:Connect(function()
+		local t = os.clock()
+		local b = math.sin(t * 1.6)
+		for _, me in ipairs(resp) do me.Scale = V3(1 + 0.02 * b, 1 + 0.05 * b, 1 + 0.015 * b) end
+		if z and tl then
+			local c = (t * 0.4) % 1
+			z.StudsOffset = V3(1.5 + c * 1.5, 4 + c * 3.5, 0)
+			tl.TextTransparency = c * c; tl.TextStrokeTransparency = c * c
+		end
+	end)
+end)
+
 -- ================= roteiro =================
 local sam, mae = atores.Sam, atores.Mae
 local ovoM = workspace:WaitForChild("Mapa"):WaitForChild("OvoDourado")
 
 local function roteiro()
 	if not (sam and mae) then warn("[DIRETOR] Sam ou Mae nao carregou"); return end
-	sam:colocar(V3(-34, 0, 38), sam:yawPara(V3(-50, 0, 27)))
-	mae:colocar(V3(-5, 0, 46), mae:yawPara(V3(-30, 0, 32)))
+	-- Historia (tem que fazer sentido): no bioma Neve um dragao dorme em cima do ovo dourado. O Sam chega de fininho
+	-- pra nao acordar ele e rouba o ovo. A mae (outra jogadora, cacando ovo mais pro fundo) ve, corre e para brava.
+	-- O Sam foge pro lado dos plots (pra LONGE dela) e ela corre ATRAS dele.
+	local NINHO = workspace.Mapa:GetAttribute("Ninho") or V3(-14, 0, -556)
+	local OVO = V3(NINHO.X + 14, 0, NINHO.Z)
+	local CAB_DRAGAO = V3(NINHO.X + 8, 3.6, NINHO.Z)
+	sam:colocar(V3(14, 0, -500), sam:yawPara(OVO))
+	mae:colocar(V3(20, 0, -660), mae:yawPara(V3(12, 0, -600)))
 	local cabSam = function() return sam:cabeca() end
 	local cabMae = function() return mae:cabeca() end
 	task.wait(0.8)
 
+	legenda("Corredor dos biomas")
+	cam.FieldOfView = 70
+	voo({{V3(0, 42, 40), V3(0, 0, -600)}, {V3(6, 18, -400), V3(6, 2, -560)}}, 4.5)
+
 	legenda("Parado (respirando)")
+	sam:olhar(CAB_DRAGAO)
 	corte({alvo = cabSam, rel = sam, de = V3(2.5, 0.6, -8.5), para = V3(2, 0.4, -6.5), dur = 2.6, f0 = 45, f1 = 42})
 	task.wait(2.6)
 
-	legenda("Olhando pros lados")
+	legenda("Olhando pros lados (ninguem vendo?)")
+	sam:olhar(nil)
 	corte({alvo = cabSam, rel = sam, de = V3(-1.4, 0.3, -4.6), para = V3(-1.1, 0.2, -4), dur = 2.6, f0 = 42, f1 = 40})
 	sam:acao("olharLados")
 
 	legenda("Andando")
 	corte({alvo = cabSam, rel = sam, de = V3(8, 1.2, -4), dur = 1, f0 = 50, suave = 0.15})
-	sam:irPara({V3(-50, 0, 27), V3(-62, 0, 22.4)}, "andar")
+	sam:irPara({V3(9, 0, -528)}, "andar")
 
-	legenda("Na ponta do pe")
-	corte({alvo = cabSam, rel = sam, de = V3(3.5, -0.6, -7), para = V3(2.6, -0.5, -5.5), dur = 4, f0 = 48, f1 = 44, suave = 0.2})
-	sam:irPara({V3(-70, 0, 22), V3(-84, 0, 22)}, "fininho")
+	legenda("Na ponta do pe (pra nao acordar o dragao)")
+	sam:olhar(CAB_DRAGAO)
+	corte({alvo = cabSam, rel = sam, de = V3(3.5, -0.6, -7), para = V3(2.6, -0.5, -5.5), dur = 3, f0 = 48, f1 = 44, suave = 0.2})
+	sam:irPara({V3(5, 0, -544), V3(OVO.X + 2.1, 0, OVO.Z + 0.4)}, "fininho", true)
+	task.wait(2.6)
+	legenda("Dragao dormindo")
+	corte({alvo = function() return CAB_DRAGAO end, de = V3(7, 1.2, 7), para = V3(6, 1, 5.5), dur = 2.2, f0 = 46, f1 = 40})
+	while sam.rota do task.wait() end
+	sam:olhar(nil)
+	sam:virarPara(OVO, true)
 
 	legenda("Pegando o ovo")
 	corte({alvo = function() return sam:cabeca() - V3(0, 1, 0) end, rel = sam, de = V3(-3.6, 0.3, -3.8), para = V3(-2.9, 0.1, -3.1), dur = 1.6, f0 = 45, f1 = 40, suave = 0.3})
@@ -164,12 +292,13 @@ local function roteiro()
 	corte({alvo = function() return sam:cabeca() + V3(0, 0.8, 0) end, rel = sam, de = V3(1.8, -1.7, -5.5), para = V3(1.5, -1.5, -4.6), dur = 1.8, f0 = 50, f1 = 46})
 	sam:acao("comemorar")
 
-	legenda("Correndo e freando")
+	legenda("Correndo e freando (a mae viu)")
+	mae:olhar(sam)
 	corte({alvo = cabMae, rel = mae, de = V3(2.5, 0.8, -11), dur = 1, f0 = 50, suave = 0.18})
-	mae:irPara({V3(-30, 0, 32), V3(-58, 0, 24), V3(-62.5, 0, 22.3)}, "correr")
+	mae:irPara({V3(12, 0, -600), V3(8, 0, -578)}, "correr")
 
 	legenda("Apontando (brava)")
-	mae:olhar(sam); mae:virarPara(sam)
+	mae:virarPara(sam)
 	corte({alvo = cabMae, rel = mae, de = V3(1.4, 0.3, -4.6), para = V3(1.1, 0.2, -3.6), dur = 1.6, f0 = 42, f1 = 38})
 	mae:acao("apontar", {async = true})
 	task.wait(1.1)
@@ -185,15 +314,23 @@ local function roteiro()
 	sam:acao("susto")
 	tremida = 0
 
-	legenda("Fugindo com o ovo")
+	legenda("Fugindo com o ovo (mae atras)")
+	-- os dois vao pro lado dos plots: o Sam na frente, a mae seguindo o mesmo caminho atras dele
+	local fuga = {V3(8, 0, -540), V3(12, 0, -500), V3(12, 0, -380)}
 	sam:olhar(nil)
-	local meio = function() return (sam:cabeca() + mae:cabeca()) / 2 end
-	corte({alvo = meio, rel = sam, de = V3(4, 3.5, -16), dur = 1, f0 = 52, suave = 0.12})
 	task.spawn(function()
-		task.wait(0.45); mae:olhar(nil)
-		mae:irPara({V3(-56, 0, 19), V3(-30, 0, 15), V3(0, 0, 0), V3(0, 0, -110)}, "correr")
+		task.wait(0.45)
+		mae:olhar(sam)
+		mae:irPara({V3(6, 0, -556), fuga[1], fuga[2], V3(12, 0, -396)}, "correr")
 	end)
-	sam:irPara({V3(-65, 0, 18.2), V3(-52, 0, 18), V3(-30, 0, 15), V3(0, 0, 0), V3(0, 0, -120)}, "correr")
+	-- camera na frente do Sam olhando pra tras: ele vindo e a mae atras dele
+	corte({alvo = cabSam, rel = sam, de = V3(3, 1.4, -15), para = V3(2.5, 1, -12), dur = 3, f0 = 56, f1 = 54, suave = 0.12})
+	task.delay(3.6, function()
+		-- camera baixa atras da mae, lente aberta: os dois correndo pelo corredor enorme
+		corte({alvo = cabMae, rel = mae, de = V3(-2.5, -1.8, 10), dur = 1, f0 = 74, suave = 0.1, mira = V3(0, 0, -40), miraRel = true})
+	end)
+	sam:irPara(fuga, "correr")
+	task.wait(0.6)
 	legenda(MODO == "teste" and "Fim do teste" or "")
 	print("[CENA] fim")
 end
@@ -202,14 +339,17 @@ local function tour()
 	cam.FieldOfView = 60
 	-- 1) visao alta do retangulo dos plots
 	voo({{V3(0, 120, 170), V3(0, 0, 40)}, {V3(-60, 70, 120), V3(-40, 0, 40)}}, 5)
-	-- 2) rasante pelos plots, pela barraca Sell Eggs e pela entrada do corredor
-	voo({{V3(-90, 10, 45), V3(-82, 2, 22)}, {V3(-30, 9, 30), V3(-46, 4, 7)}, {V3(60, 10, 45), V3(82, 2, 22)}}, 4)
+	-- 2) rasante pelos plots (filhotes gerando dinheiro), pela barraca Sell Eggs e pela entrada do corredor
+	voo({{V3(-90, 10, 45), V3(-82, 2, 22)}, {V3(-30, 9, 30), V3(-54, 4, 7)}, {V3(60, 10, 45), V3(82, 2, 22)}}, 4)
 	-- 3) entrando no corredor dos biomas
+	cam.FieldOfView = 70
 	voo({{V3(0, 30, 60), V3(0, 0, -40)}, {V3(0, 14, 0), V3(0, 2, -60)}}, 4)
-	-- 4) passeio pelo corredor inteiro (Floresta ate Cosmico)
-	voo({{V3(0, 14, 0), V3(0, 2, -60)}, {V3(0, 14, -540), V3(0, 2, -576)}}, 14)
+	-- 4) corredor ate o dragao de gelo (Neve) e depois ate o fim (Cosmico)
+	voo({{V3(0, 14, 0), V3(0, 2, -60)}, {V3(16, 9, -528), V3(-6, 2, -556)}}, 10)
+	task.wait(1.5)
+	voo({{V3(16, 9, -528), V3(-6, 2, -556)}, {V3(0, 14, -1040), V3(0, 2, -1076)}}, 9)
 	-- 5) volta subindo pra ver o mapa todo
-	voo({{V3(0, 14, -540), V3(0, 2, -576)}, {V3(120, 220, 60), V3(0, 0, -200)}}, 5)
+	voo({{V3(0, 14, -1040), V3(0, 2, -1076)}, {V3(180, 320, 100), V3(0, 0, -450)}}, 5)
 	print("[CENA] fim")
 end
 
