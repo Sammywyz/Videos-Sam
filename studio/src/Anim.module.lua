@@ -1,0 +1,528 @@
+-- Anim: animacao feita por codigo (sem Animation assets, nada pra publicar).
+-- Cada ator e um R15 com o HumanoidRootPart ANCORADO; este modulo move a raiz e gira as juntas
+-- (Motor6D.C0, so no cliente: o Animator nao consegue sobrescrever) todo quadro, com curvas de easing, molas (follow-through) e camadas:
+-- parado (respiracao) -> andar/correr/ponta do pe -> posturas (ex.: segurar ovo) -> acoes -> olhar.
+local RunS = game:GetService("RunService")
+
+local Anim = {}
+Anim.__index = Anim
+
+local V3 = Vector3.new
+local ZERO = Vector3.zero
+local TAU = math.pi * 2
+local rad = math.rad
+local function v(x, y, z) return V3(x or 0, y or 0, z or 0) end
+local function angulo(a) return (a + math.pi) % TAU - math.pi end
+
+local JUNTA_DA_PECA = {LowerTorso = "Root", UpperTorso = "Waist", Head = "Neck",
+	LeftUpperArm = "LeftShoulder", LeftLowerArm = "LeftElbow", LeftHand = "LeftWrist",
+	RightUpperArm = "RightShoulder", RightLowerArm = "RightElbow", RightHand = "RightWrist",
+	LeftUpperLeg = "LeftHip", LeftLowerLeg = "LeftKnee", LeftFoot = "LeftAnkle",
+	RightUpperLeg = "RightHip", RightLowerLeg = "RightKnee", RightFoot = "RightAnkle"}
+local JUNTAS = {"Root", "Waist", "Neck", "LeftShoulder", "LeftElbow", "LeftWrist", "RightShoulder", "RightElbow", "RightWrist",
+	"LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle"}
+
+-- mola de cada junta: {frequencia, amortecimento}. Bracos mais soltos (balancam depois do movimento),
+-- pernas quase diretas (pe nao escorrega), tronco mais lento que a cabeca (olhos primeiro).
+local MOLA = {
+	Root = {14, 0.65}, Waist = {11, 0.6}, Neck = {18, 0.62},
+	LeftShoulder = {15, 0.45}, RightShoulder = {15, 0.45}, LeftElbow = {13, 0.42}, RightElbow = {13, 0.42},
+	LeftWrist = {12, 0.4}, RightWrist = {12, 0.4},
+	LeftHip = {45, 0.95}, RightHip = {45, 0.95}, LeftKnee = {45, 0.95}, RightKnee = {45, 0.95},
+	LeftAnkle = {40, 0.95}, RightAnkle = {40, 0.95},
+}
+
+local E = {
+	linear = function(t) return t end,
+	inout = function(t) if t < 0.5 then return 4 * t * t * t end return 1 - ((-2 * t + 2) ^ 3) / 2 end,
+	out = function(t) return 1 - (1 - t) ^ 3 end,
+	ein = function(t) return t * t * t end,
+	backout = function(t) local c1 = 1.70158; local c3 = c1 + 1; return 1 + c3 * (t - 1) ^ 3 + c1 * (t - 1) ^ 2 end,
+	sine = function(t) return -(math.cos(math.pi * t) - 1) / 2 end,
+}
+
+-- ================= poses base =================
+local function pose_parado(t, s)
+	local b = math.sin(t * TAU * 0.27 + s)            -- respiracao
+	local w = math.noise(t * 0.16, s, 0.5) * 1.6       -- troca de peso de perna
+	local n1 = math.noise(t * 0.33, s, 3.1)
+	local n2 = math.noise(t * 0.22, s, 7.7)
+	local p = {}
+	p.RootPos = v(0, 0.035 * b - math.abs(w) * 0.06, 0)
+	p.Root = v(0, n2 * 6, -w * 4)
+	p.Waist = v(1.6 * b, n1 * 4, w * 2.5)
+	p.Neck = v(-1.2 * b + n2 * 4, n1 * 9, -w * 2)
+	p.LeftShoulder = v(2 + n1 * 3, 0, -6 - 1.4 * b)
+	p.RightShoulder = v(2 - n1 * 3, 0, 6 + 1.4 * b)
+	p.LeftElbow = v(10 + n2 * 4); p.RightElbow = v(10 - n2 * 4)
+	p.LeftWrist = v(4); p.RightWrist = v(4)
+	local kL = 3 + math.max(0, w) * 12
+	local kR = 3 + math.max(0, -w) * 12
+	p.LeftHip = v(kL * 0.5, 0, w * 4); p.RightHip = v(kR * 0.5, 0, w * 4)
+	p.LeftKnee = v(-kL); p.RightKnee = v(-kR)
+	p.LeftAnkle = v(kL * 0.5); p.RightAnkle = v(kR * 0.5)
+	return p
+end
+
+-- f = fase do passo (0..1), k = 0 andar / 1 correr, ag = 0..1 agachado (ponta do pe)
+local function pose_locomocao(f, k, ag)
+	local function L(a, b) return a + (b - a) * k end
+	local s, c = math.sin(TAU * f), math.cos(TAU * f)
+	local p = {}
+	local incl = -(L(3, 13) + ag * 16)                 -- inclina pra frente
+	local hipA = L(30, 50) - ag * 4
+	local swL, swR = math.max(0, c), math.max(0, -c)   -- perna em balanco (indo pra frente)
+	local vies = -incl * 0.75 + ag * 22
+	local hipL = hipA * s + vies + L(0, 12) * swL
+	local hipR = -hipA * s + vies + L(0, 12) * swR
+	local kB, kA = L(6, 12) + ag * 45, L(45, 100) + ag * 10
+	local kneeL = -(kB + kA * swL ^ 1.4)
+	local kneeR = -(kB + kA * swR ^ 1.4)
+	p.LeftHip = v(hipL); p.RightHip = v(hipR)
+	p.LeftKnee = v(kneeL); p.RightKnee = v(kneeR)
+	p.LeftAnkle = v(-(hipL + kneeL + incl) * 0.6); p.RightAnkle = v(-(hipR + kneeR + incl) * 0.6)
+	local armA = L(24, 62) * (1 - ag * 0.6)
+	local elb = L(14, 82) + ag * 55
+	p.LeftShoulder = v(-armA * s + ag * 30, 0, -L(5, 11))
+	p.RightShoulder = v(armA * s + ag * 30, 0, L(5, 11))
+	p.LeftElbow = v(elb + L(10, 22) * math.max(0, -s))
+	p.RightElbow = v(elb + L(10, 22) * math.max(0, s))
+	p.LeftWrist = v(L(4, -10) - ag * 20); p.RightWrist = v(L(4, -10) - ag * 20)
+	local tw = L(7, 14) * (1 - ag * 0.4)
+	p.Waist = v(-L(2, 6) - ag * 8, tw * s, 0)
+	p.Root = v(incl, -tw * 0.5 * s, L(3, 1.5) * s)
+	p.Neck = v(-incl * 0.6, -tw * 0.8 * s, 0)
+	p.RootPos = v(0, L(0.12, 0.3) * math.cos(2 * TAU * f) - L(0.04, 0.1) - ag * 0.55, 0)
+	return p
+end
+
+-- ================= acoes (keyframes) =================
+-- cada clip: entra (tempo do 1o key = mistura de entrada), sai (mistura de saida), keys {t, e, pose}
+local CLIPS = {}
+local function clip(nome, def)
+	-- completa juntas que faltam em algum key (repete o key anterior / seguinte)
+	local usadas = {}
+	for _, k in ipairs(def.keys) do for j in pairs(k.p) do usadas[j] = true end end
+	for i, k in ipairs(def.keys) do
+		for j in pairs(usadas) do
+			if k.p[j] == nil then
+				local achou = nil
+				for b = i - 1, 1, -1 do if def.keys[b].p[j] then achou = def.keys[b].p[j]; break end end
+				if not achou then for f = i + 1, #def.keys do if def.keys[f].p[j] then achou = def.keys[f].p[j]; break end end end
+				k.p[j] = achou
+			end
+		end
+	end
+	def.mask = usadas
+	def.fim = def.keys[#def.keys].t
+	def.eventos = def.eventos or {}
+	CLIPS[nome] = def
+end
+local function pernas(h, k, a) return {LeftHip = v(h), RightHip = v(h), LeftKnee = v(k), RightKnee = v(k), LeftAnkle = v(a), RightAnkle = v(a)} end
+local function junta(...) local r = {} for _, t in ipairs({...}) do for k, x in pairs(t) do r[k] = x end end return r end
+
+clip("pegar", {entra = 0.3, sai = 0.35, eventos = {{t = 0.66, nome = "pega"}}, keys = {
+	{t = 0.3, e = "out", p = junta(pernas(6, -12, 6), {RootPos = v(0, -0.1), Root = v(-4), Waist = v(-6), Neck = v(-28),
+		RightShoulder = v(15, 0, 8), RightElbow = v(20), RightWrist = v(0), LeftShoulder = v(5, 0, -8), LeftElbow = v(15)})},
+	{t = 0.62, e = "inout", p = {RootPos = v(0, -0.95), Root = v(-22), Waist = v(-18), Neck = v(-18),
+		LeftHip = v(62), RightHip = v(48), LeftKnee = v(-92), RightKnee = v(-80), LeftAnkle = v(30), RightAnkle = v(32),
+		RightShoulder = v(78, 0, 6), RightElbow = v(12), RightWrist = v(-10), LeftShoulder = v(25, 0, -25), LeftElbow = v(35)}},
+	{t = 0.8, e = "out", p = {RootPos = v(0, -0.88), RightElbow = v(32), Neck = v(-22)}},
+	{t = 1.15, e = "backout", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0.05), Root = v(4), Waist = v(4), Neck = v(-12),
+		RightShoulder = v(45, 0, 5), RightElbow = v(85), RightWrist = v(5), LeftShoulder = v(10, 0, -8), LeftElbow = v(20)})},
+	{t = 1.5, e = "inout", p = {RootPos = v(0, 0), Root = v(0), Waist = v(2), Neck = v(-6)}},
+}})
+
+clip("comemorar", {entra = 0.2, sai = 0.4, keys = {
+	{t = 0.2, e = "out", p = junta(pernas(14, -28, 14), {RootPos = v(0, -0.3), Root = v(-6), Waist = v(-6), Neck = v(-10),
+		RightShoulder = v(35, 0, 5), RightElbow = v(95), RightWrist = v(0), LeftShoulder = v(10, 0, -10), LeftElbow = v(40)})},
+	{t = 0.5, e = "backout", p = junta(pernas(0, -3, -12), {RootPos = v(0, 0.25), Root = v(6), Waist = v(8), Neck = v(18),
+		RightShoulder = v(170, 0, 12), RightElbow = v(8), RightWrist = v(-10), LeftShoulder = v(30, 0, -55), LeftElbow = v(20)})},
+	{t = 0.75, e = "inout", p = {RootPos = v(0, 0.1), RightShoulder = v(160, 0, 16), LeftShoulder = v(26, 0, -62), Neck = v(14)}},
+	{t = 1.0, e = "inout", p = {RootPos = v(0, 0.25), RightShoulder = v(172, 0, 10), LeftShoulder = v(32, 0, -50), Neck = v(20)}},
+	{t = 1.35, e = "inout", p = {RootPos = v(0, 0.18), RightShoulder = v(168, 0, 12), Neck = v(16)}},
+}})
+
+clip("apontar", {entra = 0.18, sai = 0.3, keys = {
+	{t = 0.18, e = "out", p = {Waist = v(0, -14), Neck = v(0, 6), RightShoulder = v(25, 0, 12), RightElbow = v(70), RightWrist = v(0),
+		LeftShoulder = v(-8, 0, -30), LeftElbow = v(90)}},
+	{t = 0.4, e = "backout", p = {Waist = v(-4, 14), Neck = v(-4, -10), RightShoulder = v(90, 0, 4), RightElbow = v(4), RightWrist = v(-6),
+		LeftShoulder = v(-12, 0, -38), LeftElbow = v(100)}},
+	{t = 0.58, e = "inout", p = {RightShoulder = v(82, 0, 4), RightElbow = v(10), Neck = v(-6, -10, 3)}},
+	{t = 0.74, e = "inout", p = {RightShoulder = v(93, 0, 3), RightElbow = v(2), Neck = v(-2, -10, -3)}},
+	{t = 0.9, e = "inout", p = {RightShoulder = v(84, 0, 4), RightElbow = v(10), Neck = v(-6, -10, 3)}},
+	{t = 1.06, e = "inout", p = {RightShoulder = v(91, 0, 4), RightElbow = v(3), Neck = v(-3, -10, 0)}},
+	{t = 1.7, e = "inout", p = {RightShoulder = v(88, 0, 4), RightElbow = v(5)}},
+}})
+
+clip("susto", {entra = 0.08, sai = 0.3, keys = {
+	{t = 0.08, e = "out", p = junta(pernas(22, -42, 20), {RootPos = v(0, -0.35), Root = v(-6), Waist = v(-10), Neck = v(-12),
+		LeftShoulder = v(35, 0, -25), RightShoulder = v(35, 0, 25), LeftElbow = v(95), RightElbow = v(95), LeftWrist = v(0), RightWrist = v(0)})},
+	{t = 0.3, e = "out", p = {RootPos = v(0, 2.4), Root = v(12), Waist = v(10), Neck = v(25),
+		LeftHip = v(55), RightHip = v(35), LeftKnee = v(-95), RightKnee = v(-60), LeftAnkle = v(20), RightAnkle = v(20),
+		LeftShoulder = v(150, 0, -45), RightShoulder = v(155, 0, 40), LeftElbow = v(15), RightElbow = v(15)}},
+	{t = 0.5, e = "inout", p = {RootPos = v(0, 2.1), Neck = v(18), LeftHip = v(40), RightHip = v(50), LeftKnee = v(-70), RightKnee = v(-85),
+		LeftShoulder = v(138, 0, -58), RightShoulder = v(142, 0, 55)}},
+	{t = 0.72, e = "ein", p = junta(pernas(50, -95, 40), {RootPos = v(0, -0.65), Root = v(-12), Waist = v(-10), Neck = v(-5),
+		LeftShoulder = v(45, 0, -50), RightShoulder = v(45, 0, 50), LeftElbow = v(40), RightElbow = v(40)})},
+	{t = 1.0, e = "backout", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0), Root = v(3), Waist = v(2), Neck = v(4),
+		LeftShoulder = v(15, 0, -20), RightShoulder = v(15, 0, 20), LeftElbow = v(50), RightElbow = v(50)})},
+}})
+
+clip("olharLados", {entra = 0.35, sai = 0.25, keys = {
+	{t = 0.35, e = "out", p = {Neck = v(0, 55), Waist = v(0, 22)}},
+	{t = 1.0, e = "inout", p = {Neck = v(-5, 58), Waist = v(0, 24)}},
+	{t = 1.4, e = "inout", p = {Neck = v(0, -60), Waist = v(0, -24)}},
+	{t = 2.0, e = "inout", p = {Neck = v(-5, -62), Waist = v(0, -25)}},
+	{t = 2.4, e = "inout", p = {Neck = v(0, 0), Waist = v(0, 0)}},
+}})
+
+clip("acenar", {entra = 0.3, sai = 0.35, keys = {
+	{t = 0.3, e = "backout", p = {RightShoulder = v(0, 0, 160), RightElbow = v(30), Neck = v(0, 0, 8), Waist = v(0, 0, -3)}},
+	{t = 0.5, e = "inout", p = {RightShoulder = v(0, 0, 140), RightElbow = v(42)}},
+	{t = 0.7, e = "inout", p = {RightShoulder = v(0, 0, 162), RightElbow = v(28)}},
+	{t = 0.9, e = "inout", p = {RightShoulder = v(0, 0, 140), RightElbow = v(42)}},
+	{t = 1.1, e = "inout", p = {RightShoulder = v(0, 0, 162), RightElbow = v(28)}},
+	{t = 1.35, e = "inout", p = {RightShoulder = v(0, 0, 155), RightElbow = v(32)}},
+}})
+
+clip("conversa", {entra = 0.3, sai = 0.35, keys = {
+	{t = 0.3, e = "out", p = {RightShoulder = v(30, 0, 10), RightElbow = v(75), RightWrist = v(-10), LeftShoulder = v(4, 0, -7), LeftElbow = v(14), Neck = v(-4, 8)}},
+	{t = 0.7, e = "inout", p = {RightShoulder = v(40, 0, 22), RightElbow = v(55), Neck = v(4, 6, 3)}},
+	{t = 1.1, e = "inout", p = {LeftShoulder = v(32, 0, -15), LeftElbow = v(70), RightShoulder = v(20, 0, 8), RightElbow = v(40), Neck = v(-5, -4)}},
+	{t = 1.5, e = "inout", p = {LeftShoulder = v(38, 0, -25), LeftElbow = v(55), Neck = v(3, -6, -3)}},
+	{t = 1.9, e = "inout", p = {LeftShoulder = v(10, 0, -8), LeftElbow = v(20), RightShoulder = v(8, 0, 7), RightElbow = v(15), Neck = v(0, 0)}},
+}})
+
+clip("rir", {entra = 0.2, sai = 0.3, keys = {
+	{t = 0.2, e = "out", p = {Neck = v(18), Waist = v(8), LeftShoulder = v(5, 0, -10), RightShoulder = v(5, 0, 10), LeftElbow = v(30), RightElbow = v(30)}},
+	{t = 0.35, e = "inout", p = {Neck = v(10), Waist = v(4), LeftShoulder = v(5, 0, -15), RightShoulder = v(5, 0, 15)}},
+	{t = 0.5, e = "inout", p = {Neck = v(20), Waist = v(9), LeftShoulder = v(5, 0, -10), RightShoulder = v(5, 0, 10)}},
+	{t = 0.65, e = "inout", p = {Neck = v(10), Waist = v(4), LeftShoulder = v(5, 0, -15), RightShoulder = v(5, 0, 15)}},
+	{t = 0.8, e = "inout", p = {Neck = v(18), Waist = v(8)}},
+	{t = 1.1, e = "inout", p = {Neck = v(-10), Waist = v(-6), LeftElbow = v(70), RightElbow = v(70)}},
+	{t = 1.4, e = "inout", p = {Neck = v(0), Waist = v(0), LeftElbow = v(20), RightElbow = v(20)}},
+}})
+
+local POSTURAS = {
+	segurarOvo = {RightShoulder = v(42, 0, 6), RightElbow = v(88), RightWrist = v(5)},
+	maoNaCintura = {LeftShoulder = v(-12, 0, -38), LeftElbow = v(100), RightShoulder = v(-12, 0, 38), RightElbow = v(100)},
+}
+
+local MODOS = { -- velocidade (studs/s), aceleracao, freio, marcha (0 andar 1 correr), agachado
+	andar = {vel = 6, acel = 10, freio = 9, k = 0, ag = 0},
+	correr = {vel = 19, acel = 30, freio = 26, k = 1, ag = 0},
+	fininho = {vel = 3.6, acel = 7, freio = 6, k = 0, ag = 1},
+}
+
+-- ================= mistura =================
+local function aplica(base, pose, w, mask)
+	if w <= 0.0001 then return end
+	for _, j in ipairs(JUNTAS) do
+		if (not mask or mask[j]) and pose[j] then base[j] = (base[j] or ZERO):Lerp(pose[j], w) end
+	end
+	if (not mask or mask.RootPos) and pose.RootPos then base.RootPos = (base.RootPos or ZERO):Lerp(pose.RootPos, w) end
+end
+local function amostra(c, t)
+	local ks = c.keys
+	if t <= ks[1].t then return ks[1].p end
+	for i = 2, #ks do
+		if t <= ks[i].t then
+			local a, b = ks[i - 1], ks[i]
+			local u = (E[b.e or "inout"])((t - a.t) / (b.t - a.t))
+			local r = {}
+			for j in pairs(c.mask) do r[j] = a.p[j]:Lerp(b.p[j], u) end
+			return r
+		end
+	end
+	return ks[#ks].p
+end
+
+-- ================= ator =================
+local ATORES = {}
+
+local C0ORIG = setmetatable({}, {__mode = "k"})
+function Anim:_achaJuntas(avisar)
+	local model = self.model
+	self.motores = {}
+	local nAC = 0
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Motor6D") then
+			local j = (d.Part1 and JUNTA_DA_PECA[d.Part1.Name]) or (MOLA[d.Name] and d.Name)
+			if j and not self.motores[j] then self.motores[j] = d end
+		elseif d:IsA("AnimationConstraint") then nAC = nAC + 1 end
+	end
+	self.c0 = {}
+	local nJ = 0
+	for j, m in pairs(self.motores) do
+		if not C0ORIG[m] then C0ORIG[m] = m.C0 end -- C0 de fabrica (antes de eu mexer)
+		self.c0[j] = C0ORIG[m]; nJ = nJ + 1
+	end
+	if avisar or nJ ~= self.nJuntas then
+		if nJ < 15 then warn("[ANIM] " .. model.Name .. ": " .. nJ .. " juntas Motor6D de 15, " .. nAC .. " AnimationConstraint (vou procurar de novo)")
+		elseif not avisar then print("[ANIM] " .. model.Name .. ": achei as 15 juntas") end
+	end
+	self.nJuntas = nJ
+	self.proxBusca = 0.5
+end
+
+function Anim.novo(model, semente)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp then return nil end
+	local self = setmetatable({}, Anim)
+	self.model, self.hum, self.hrp = model, hum, hrp
+	self.cab = model:FindFirstChild("Head")
+	self.maoD = model:FindFirstChild("RightHand")
+	self:_achaJuntas(true)
+	local an = hum:FindFirstChildOfClass("Animator"); if an then an:Destroy() end
+	local sc = model:FindFirstChild("Animate"); if sc then sc:Destroy() end
+	hrp.Anchored = true
+	self.altura = hum.HipHeight + hrp.Size.Y / 2
+	self.perna = math.max(hum.HipHeight, 1)
+	self.chao = 0
+	local cf = hrp.CFrame
+	self.pos = V3(cf.Position.X, 0, cf.Position.Z)
+	local lv = cf.LookVector
+	self.yaw = math.atan2(-lv.X, -lv.Z); self.yawAlvo = self.yaw; self.yawVel = 0
+	self.vel, self.acel, self.fase, self.wLoc = 0, 0, math.random(), 0
+	self.k, self.ag, self.kAlvo, self.agAlvo = 0, 0, 0, 0
+	self.semente = semente or math.random() * 1000
+	self.t = math.random() * 10
+	self.acoes, self.posturas = {}, {}
+	self.mola = {}
+	for _, j in ipairs(JUNTAS) do self.mola[j] = {a = ZERO, v = ZERO} end
+	self.olN, self.olT, self.olP = {a = 0, v = 0}, {a = 0, v = 0}, {a = 0, v = 0}
+	self.rootPos = ZERO
+	table.insert(ATORES, self)
+	return self
+end
+
+function Anim:cabeca()
+	if self.cab then return self.cab.Position end
+	return self.pos + V3(0, self.altura * 2, 0)
+end
+function Anim:colocar(pos, yaw)
+	self.pos = V3(pos.X, 0, pos.Z); self.vel = 0; self.rota = nil
+	if yaw then self.yaw = yaw; self.yawAlvo = yaw; self.yawVel = 0 end
+end
+function Anim:yawPara(alvo)
+	local d = alvo - self.pos
+	return math.atan2(-d.X, -d.Z)
+end
+-- gira o corpo pra um ponto (ou outro ator). espera=true segura o script ate terminar
+function Anim:virarPara(alvo, espera)
+	if type(alvo) == "table" then alvo = alvo.pos end
+	self.yawAlvo = self:yawPara(alvo)
+	if espera then
+		local t0 = os.clock()
+		while math.abs(angulo(self.yawAlvo - self.yaw)) > 0.08 and os.clock() - t0 < 1.5 do task.wait() end
+	end
+end
+-- anda/corre por uma lista de pontos. modo: "andar", "correr" ou "fininho". Segura o script ate chegar.
+function Anim:irPara(pontos, modo, naoEspera)
+	local cfg = MODOS[modo or "andar"]
+	self.cfg = cfg; self.kAlvo = cfg.k; self.agAlvo = cfg.ag
+	self.rota = pontos; self.rotaI = 1
+	if naoEspera then return end
+	while self.rota == pontos do task.wait() end
+end
+-- olhar: Vector3, outro ator, funcao que devolve Vector3, ou nil pra parar de olhar
+function Anim:olhar(alvo) self.olharAlvo = alvo end
+function Anim:postura(nome, ligar)
+	local ps = self.posturas[nome]
+	if not ps then ps = {pose = POSTURAS[nome], w = 0, alvo = 0}; self.posturas[nome] = ps end
+	ps.alvo = ligar and 1 or 0
+end
+-- toca uma acao. opts: async (nao espera), eventos {nome = funcao}, segurar (fica no ultimo quadro ate pararAcao)
+function Anim:acao(nome, opts)
+	opts = opts or {}
+	local c = CLIPS[nome]
+	if not c then warn("acao nao existe: " .. tostring(nome)); return end
+	for _, a in ipairs(self.acoes) do if a.clip.mask and a.nome ~= nome then
+		-- se outra acao usa as mesmas juntas, ela sai suave
+		for j in pairs(c.mask) do if a.clip.mask[j] then a.parando = true; break end end
+	end end
+	local entrada = {nome = nome, clip = c, t = 0, feitos = {}, cb = opts.eventos, segurar = opts.segurar, wStop = 1}
+	table.insert(self.acoes, entrada)
+	if not opts.async then while not entrada.pronto do task.wait() end end
+	return entrada
+end
+function Anim:pararAcao(nome)
+	for _, a in ipairs(self.acoes) do if a.nome == nome then a.parando = true end end
+end
+-- objeto (Model ancorado) preso na mao direita. offset em relacao a mao
+function Anim:segurar(obj, offset) self.segurando = obj and {obj = obj, off = offset or CFrame.new()} or nil end
+
+local function molaEsc(st, alvo, w, z, dt)
+	st.v = st.v + ((alvo - st.a) * w * w - st.v * 2 * z * w) * dt
+	st.a = st.a + st.v * dt
+end
+
+function Anim:_posOlhar()
+	local a = self.olharAlvo
+	if a == nil then return nil end
+	if typeof(a) == "Vector3" then return a end
+	if type(a) == "function" then return a() end
+	if type(a) == "table" and a.cabeca then return a:cabeca() end
+	return nil
+end
+
+function Anim:passo(dt)
+	self.t = self.t + dt
+	if self.nJuntas < 15 then
+		self.proxBusca = self.proxBusca - dt
+		if self.proxBusca <= 0 then self:_achaJuntas(false) end
+	end
+	local velAntes = self.vel
+	-- ===== movimento pela rota (acelera, freia antes de chegar, desacelera na curva) =====
+	if self.rota then
+		local cfg = self.cfg
+		local alvo = self.rota[self.rotaI]; alvo = V3(alvo.X, 0, alvo.Z)
+		local d = alvo - self.pos
+		local dist = d.Magnitude
+		if dist < 0.7 and self.rotaI < #self.rota then
+			self.rotaI = self.rotaI + 1
+			alvo = self.rota[self.rotaI]; alvo = V3(alvo.X, 0, alvo.Z)
+			d = alvo - self.pos; dist = d.Magnitude
+		end
+		local resto = dist
+		local ant = alvo
+		for i = self.rotaI + 1, #self.rota do local q = V3(self.rota[i].X, 0, self.rota[i].Z); resto = resto + (q - ant).Magnitude; ant = q end
+		local vAlvo = math.min(cfg.vel, math.sqrt(2 * cfg.freio * math.max(resto - 0.05, 0)))
+		if dist > 0.05 then
+			self.yawAlvo = math.atan2(-d.X, -d.Z)
+			local dif = math.abs(angulo(self.yawAlvo - self.yaw))
+			vAlvo = vAlvo * math.clamp(1 - (dif - 0.5) / 1.6, 0.15, 1)
+		end
+		if vAlvo > self.vel then self.vel = math.min(vAlvo, self.vel + cfg.acel * dt)
+		else self.vel = math.max(vAlvo, self.vel - cfg.freio * 1.6 * dt) end
+		if dist > 1e-3 then self.pos = self.pos + d.Unit * math.min(self.vel * dt, dist) end
+		if self.rotaI == #self.rota and dist < 0.12 then self.rota = nil end
+	else
+		self.vel = math.max(0, self.vel - 30 * dt)
+	end
+	-- ===== giro do corpo =====
+	local dif = angulo(self.yawAlvo - self.yaw)
+	local wg = self.vel > 0.5 and 9 or 7.5
+	self.yawVel = self.yawVel + (wg * wg * dif - 2 * 0.9 * wg * self.yawVel) * dt
+	self.yaw = self.yaw + self.yawVel * dt
+	-- ===== marcha =====
+	local su = 1 - math.exp(-5 * dt)
+	self.k = self.k + (self.kAlvo - self.k) * su
+	self.ag = self.ag + (self.agAlvo - self.ag) * su
+	local ciclo = self.perna * (2.0 + 2.9 * self.k) * (1 - 0.12 * self.ag)
+	self.fase = (self.fase + self.vel * dt / ciclo) % 1
+	local giroPasso = 0
+	if self.vel < 1 then giroPasso = math.clamp(math.abs(self.yawVel) / 4, 0, 0.45) end
+	if giroPasso > 0.02 then self.fase = (self.fase + math.abs(self.yawVel) * dt * 0.22) % 1 end
+	local wl = math.max(math.clamp(self.vel / 2.2, 0, 1), giroPasso)
+	self.wLoc = self.wLoc + (wl - self.wLoc) * (1 - math.exp(-10 * dt))
+	local ac = (self.vel - velAntes) / math.max(dt, 1e-3)
+	self.acel = self.acel + (ac - self.acel) * (1 - math.exp(-6 * dt))
+	if self.vel < 0.05 and not self.rota then self.kAlvo = self.kAlvo * (1 - dt); self.agAlvo = self.agAlvo * (1 - 3 * dt) end
+
+	-- ===== camadas =====
+	local pose = pose_parado(self.t, self.semente)
+	if self.wLoc > 0.001 then aplica(pose, pose_locomocao(self.fase, self.k, self.ag), self.wLoc) end
+	for _, ps in pairs(self.posturas) do
+		ps.w = ps.w + (ps.alvo - ps.w) * (1 - math.exp(-7 * dt))
+		aplica(pose, ps.pose, ps.w)
+	end
+	for i = #self.acoes, 1, -1 do
+		local a = self.acoes[i]
+		local c = a.clip
+		a.t = a.t + dt
+		local t = a.t
+		local wIn = c.entra > 0 and math.clamp(t / c.entra, 0, 1) or 1
+		local wOut = 1
+		if not a.segurar then wOut = math.clamp(1 - (t - c.fim) / c.sai, 0, 1) end
+		if a.parando then a.wStop = math.max(0, a.wStop - dt / 0.3) end
+		local w = E.sine(wIn) * E.sine(wOut) * E.sine(a.wStop)
+		aplica(pose, amostra(c, t), w, c.mask)
+		for _, ev in ipairs(c.eventos) do
+			if not a.feitos[ev.nome] and t >= ev.t then
+				a.feitos[ev.nome] = true
+				if a.cb and a.cb[ev.nome] then task.spawn(a.cb[ev.nome]) end
+			end
+		end
+		if (not a.segurar and t >= c.fim + c.sai) or a.wStop <= 0 then table.remove(self.acoes, i); a.pronto = true end
+		if a.segurar and t >= c.fim then a.pronto = true end
+	end
+	-- ===== olhar (olhos/cabeca primeiro, tronco depois) =====
+	local yawRel, pitch = 0, 0
+	local po = self:_posOlhar()
+	if po then
+		local d = po - self:cabeca()
+		yawRel = math.clamp(angulo(math.atan2(-d.X, -d.Z) - self.yaw), -1.75, 1.75)
+		pitch = math.clamp(math.atan2(d.Y, math.sqrt(d.X * d.X + d.Z * d.Z)), -0.7, 0.6)
+	end
+	molaEsc(self.olN, math.deg(yawRel), 15, 0.8, dt)
+	molaEsc(self.olT, math.deg(yawRel), 5.5, 0.9, dt)
+	molaEsc(self.olP, math.deg(pitch), 13, 0.8, dt)
+	local tronco = self.olT.a * 0.35
+	pose.Waist = (pose.Waist or ZERO) + v(self.olP.a * 0.2, tronco, 0)
+	pose.Neck = (pose.Neck or ZERO) + v(self.olP.a * 0.75, math.clamp(self.olN.a - tronco, -75, 75), 0)
+	-- ===== inclinacoes: acelerar/frear (frente/tras) e curva (pro lado de dentro) =====
+	pose.Root = (pose.Root or ZERO) + v(math.clamp(-self.acel * 0.9, -12, 12), 0, math.clamp(self.yawVel * self.vel * 0.35, -12, 12))
+
+	-- ===== molas -> juntas =====
+	local n = math.max(1, math.ceil(dt / (1 / 120)))
+	local h = dt / n
+	for _, j in ipairs(JUNTAS) do
+		local st, pm = self.mola[j], MOLA[j]
+		local alvo = pose[j] or ZERO
+		for _ = 1, n do
+			local acc = (alvo - st.a) * (pm[1] * pm[1]) - st.v * (2 * pm[2] * pm[1])
+			st.v = st.v + acc * h
+			st.a = st.a + st.v * h
+		end
+	end
+	self.rootPos = self.rootPos:Lerp(pose.RootPos or ZERO, 1 - math.exp(-30 * dt))
+	for _, j in ipairs(JUNTAS) do
+		local m = self.motores[j]
+		if m then
+			local a = self.mola[j].a
+			local cf = CFrame.fromEulerAnglesYXZ(rad(a.X), rad(a.Y), rad(a.Z))
+			if j == "Root" then cf = CFrame.new(self.rootPos) * cf end
+			m.C0 = self.c0[j] * cf
+			m.Transform = CFrame.identity
+		end
+	end
+	self.hrp.CFrame = CFrame.new(self.pos.X, self.chao + self.altura, self.pos.Z) * CFrame.Angles(0, self.yaw, 0)
+end
+
+-- ===== loop global =====
+local ligado = false
+function Anim.ligar()
+	if ligado then return end
+	ligado = true
+	local quadros = 0
+	task.delay(3, function()
+		local nomes = {}
+		for _, a in ipairs(ATORES) do table.insert(nomes, a.model.Name .. "(" .. a.nJuntas .. ")") end
+		print("[ANIM] " .. quadros .. " quadros animados em 3 s, " .. #ATORES .. " atores: " .. table.concat(nomes, ", "))
+	end)
+	RunS.Stepped:Connect(function(_, dt)
+		dt = math.min(dt, 1 / 20)
+		quadros = quadros + 1
+		for i = #ATORES, 1, -1 do
+			local a = ATORES[i]
+			if a.model.Parent then
+				local ok, err = pcall(a.passo, a, dt)
+				if not ok then warn("[Anim] " .. a.model.Name .. ": " .. tostring(err)); table.remove(ATORES, i) end
+			else table.remove(ATORES, i) end
+		end
+	end)
+	-- objetos na mao: depois da fisica, antes da camera (sem atraso de 1 quadro)
+	RunS:BindToRenderStep("AnimSegurar", Enum.RenderPriority.Camera.Value - 1, function()
+		for _, a in ipairs(ATORES) do
+			local s = a.segurando
+			if s and a.maoD and s.obj.Parent then s.obj:PivotTo(a.maoD.CFrame * s.off) end
+		end
+	end)
+end
+
+Anim.CLIPS = CLIPS
+Anim.angulo = angulo
+return Anim

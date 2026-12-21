@@ -1,0 +1,17 @@
+{
+  "modo": "teste",
+  "modos": ["teste", "cena", "tour"],
+  "scripts": [
+    {"arquivo": "src/Cena.server.lua", "classe": "Script", "onde": "ServerScriptService", "nome": "Cena", "trocar": {"__MODO__": "$modo"}},
+    {"arquivo": "src/Anim.module.lua", "classe": "ModuleScript", "onde": "ReplicatedStorage", "nome": "Anim"},
+    {"arquivo": "src/Diretor.client.lua", "classe": "LocalScript", "onde": "StarterPlayer.StarterPlayerScripts", "nome": "Diretor"}
+  ],
+  "ajustes": [
+    {"onde": "Players", "prop": "CharacterAutoLoads", "valor": false},
+    {"onde": "Workspace", "prop": "StreamingEnabled", "valor": false},
+    {"onde": "Lighting", "prop": "ClockTime", "valor": 14},
+    {"onde": "Lighting", "prop": "Brightness", "valor": 3},
+    {"onde": "Lighting", "prop": "GlobalShadows", "valor": true},
+    {"onde": "Lighting", "prop": "Technology", "valor": "Enum.Technology.ShadowMap"}
+  ]
+}
