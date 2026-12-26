@@ -269,11 +269,85 @@ clip("agachar", {entra = 0.25, sai = 0.3, keys = {
 	{t = 0.6, e = "inout", p = {RootPos = v(0, -1.25), Neck = v(-18)}},
 }})
 
+-- ===== clips do video "unico brasileiro" (26/12) =====
+-- abraco de urso: bracos abertos, fecha em volta do outro e balanca
+clip("abracar", {entra = 0.2, sai = 0.35, keys = {
+	{t = 0.2, e = "out", p = {LeftShoulder = v(70, 0, -55), RightShoulder = v(70, 0, 55), LeftElbow = v(10), RightElbow = v(10), Waist = v(-4), Neck = v(6)}},
+	{t = 0.45, e = "backout", p = {LeftShoulder = v(80, 0, -12), RightShoulder = v(80, 0, 12), LeftElbow = v(80), RightElbow = v(80), Waist = v(-8), Neck = v(-4)}},
+	{t = 0.75, e = "inout", p = {Waist = v(-8, 0, 6), Root = v(0, 0, 4)}},
+	{t = 1.05, e = "inout", p = {Waist = v(-8, 0, -6), Root = v(0, 0, -4)}},
+	{t = 1.35, e = "inout", p = {Waist = v(-8, 0, 6), Root = v(0, 0, 4)}},
+	{t = 1.6, e = "inout", p = {Waist = v(-6, 0, 0), Root = v(0, 0, 0)}},
+}})
+-- pulo de onda: agacha, pula com os bracos pra cima e cai
+clip("pular", {entra = 0.1, sai = 0.25, keys = {
+	{t = 0.12, e = "out", p = junta(pernas(30, -55, 25), {RootPos = v(0, -0.5), Root = v(-6), LeftShoulder = v(-20, 0, -15), RightShoulder = v(-20, 0, 15), LeftElbow = v(20), RightElbow = v(20)})},
+	{t = 0.38, e = "out", p = junta(pernas(12, -30, 10), {RootPos = v(0, 2.6), Root = v(4), Neck = v(10), LeftShoulder = v(160, 0, -25), RightShoulder = v(160, 0, 25), LeftElbow = v(10), RightElbow = v(10)})},
+	{t = 0.62, e = "ein", p = junta(pernas(28, -50, 22), {RootPos = v(0, -0.35), Root = v(-4), LeftShoulder = v(40, 0, -35), RightShoulder = v(40, 0, 35)})},
+	{t = 0.8, e = "out", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0), Root = v(0), Neck = v(0), LeftShoulder = v(10, 0, -12), RightShoulder = v(10, 0, 12), LeftElbow = v(15), RightElbow = v(15)})},
+}})
+-- danca (samba de Roblox): use com {segurar = true} e solte com pararAcao("dancar")
+clip("dancar", {entra = 0.2, sai = 0.3, keys = {
+	{t = 0.2, e = "inout", p = junta(pernas(10, -20, 10), {RootPos = v(0, -0.2), Root = v(0, 12, 0), Waist = v(0, -10, 6), LeftShoulder = v(30, 0, -70), RightShoulder = v(120, 0, 30), LeftElbow = v(40), RightElbow = v(30), Neck = v(0, 10, 0)})},
+	{t = 0.45, e = "inout", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0.15), Root = v(0, -12, 0), Waist = v(0, 10, -6), LeftShoulder = v(120, 0, -30), RightShoulder = v(30, 0, 70), LeftElbow = v(30), RightElbow = v(40), Neck = v(0, -10, 0)})},
+	{t = 0.7, e = "inout", p = junta(pernas(10, -20, 10), {RootPos = v(0, -0.2), Root = v(0, 12, 0), Waist = v(0, -10, 6), LeftShoulder = v(30, 0, -70), RightShoulder = v(120, 0, 30), LeftElbow = v(40), RightElbow = v(30), Neck = v(0, 10, 0)})},
+	{t = 0.95, e = "inout", p = junta(pernas(4, -8, 4), {RootPos = v(0, 0.15), Root = v(0, -12, 0), Waist = v(0, 10, -6), LeftShoulder = v(120, 0, -30), RightShoulder = v(30, 0, 70), LeftElbow = v(30), RightElbow = v(40), Neck = v(0, -10, 0)})},
+}})
+-- palminha de dedo (aplauso educado, sem barulho)
+clip("palminha", {entra = 0.2, sai = 0.3, keys = {
+	{t = 0.2, e = "out", p = {LeftShoulder = v(40, 0, -20), RightShoulder = v(40, 0, 20), LeftElbow = v(80), RightElbow = v(80), LeftWrist = v(0), RightWrist = v(0)}},
+	{t = 0.35, e = "inout", p = {LeftShoulder = v(42, 0, -12), RightShoulder = v(42, 0, 12)}},
+	{t = 0.5, e = "inout", p = {LeftShoulder = v(40, 0, -20), RightShoulder = v(40, 0, 20)}},
+	{t = 0.65, e = "inout", p = {LeftShoulder = v(42, 0, -12), RightShoulder = v(42, 0, 12)}},
+	{t = 0.8, e = "inout", p = {LeftShoulder = v(40, 0, -20), RightShoulder = v(40, 0, 20)}},
+	{t = 0.95, e = "inout", p = {LeftShoulder = v(42, 0, -12), RightShoulder = v(42, 0, 12)}},
+	{t = 1.2, e = "inout", p = {LeftShoulder = v(40, 0, -20), RightShoulder = v(40, 0, 20)}},
+}})
+-- shhh: dedo na boca e corpo pra frente
+clip("shh", {entra = 0.12, sai = 0.3, keys = {
+	{t = 0.12, e = "backout", p = {RightShoulder = v(95, 0, 28), RightElbow = v(135), RightWrist = v(-10), Waist = v(-8), Neck = v(-4)}},
+	{t = 0.9, e = "inout", p = {RightShoulder = v(98, 0, 30), RightElbow = v(138), Waist = v(-10), Neck = v(-6)}},
+}})
+-- apito na boca (guarda)
+clip("apitar", {entra = 0.1, sai = 0.3, keys = {
+	{t = 0.1, e = "backout", p = {RightShoulder = v(100, 0, 22), RightElbow = v(140), RightWrist = v(0), Neck = v(-12), Waist = v(-6), LeftShoulder = v(10, 0, -40), LeftElbow = v(30)}},
+	{t = 0.4, e = "inout", p = {Neck = v(-8), Waist = v(-4)}},
+	{t = 0.7, e = "inout", p = {Neck = v(-12), Waist = v(-6)}},
+	{t = 1.0, e = "inout", p = {Neck = v(-8), Waist = v(-4)}},
+}})
+-- comer de colher (mao vai da tigela a boca)
+clip("comer", {entra = 0.2, sai = 0.3, keys = {
+	{t = 0.2, e = "out", p = {RightShoulder = v(50, 0, 10), RightElbow = v(70), LeftShoulder = v(40, 0, -8), LeftElbow = v(90), Neck = v(-10)}},
+	{t = 0.45, e = "inout", p = {RightShoulder = v(70, 0, 25), RightElbow = v(135), Neck = v(2)}},
+	{t = 0.7, e = "inout", p = {RightShoulder = v(50, 0, 10), RightElbow = v(70), Neck = v(-10)}},
+	{t = 0.95, e = "inout", p = {RightShoulder = v(70, 0, 25), RightElbow = v(135), Neck = v(2)}},
+	{t = 1.3, e = "inout", p = {RightShoulder = v(55, 0, 12), RightElbow = v(90), Neck = v(4)}},
+}})
+-- "duro igual tabua": braco colado no corpo, corpo reto, tremidinha
+clip("tabua", {entra = 0.1, sai = 0.4, keys = {
+	{t = 0.1, e = "out", p = {LeftShoulder = v(0, 0, -2), RightShoulder = v(0, 0, 2), LeftElbow = v(0), RightElbow = v(0), LeftWrist = v(0), RightWrist = v(0), Waist = v(4), Neck = v(6), Root = v(3)}},
+	{t = 0.3, e = "inout", p = {Root = v(3, 0, 2)}},
+	{t = 0.5, e = "inout", p = {Root = v(3, 0, -2)}},
+	{t = 0.7, e = "inout", p = {Root = v(3, 0, 2)}},
+	{t = 0.9, e = "inout", p = {Root = v(3, 0, 0)}},
+}})
+
 local POSTURAS = {
 	segurarOvo = {RightShoulder = v(42, 0, 6), RightElbow = v(88), RightWrist = v(5)},
 	-- ovo grande abracado na frente do peito com os dois bracos (firme na corrida: substitui o balanco dos bracos)
 	carregarOvo = {LeftShoulder = v(30, 0, 22), RightShoulder = v(30, 0, -22), LeftElbow = v(50), RightElbow = v(50), LeftWrist = v(-8), RightWrist = v(-8)},
 	maoNaCintura = {LeftShoulder = v(-12, 0, -38), LeftElbow = v(100), RightShoulder = v(-12, 0, 38), RightElbow = v(100)},
+	-- video "unico brasileiro"
+	maoEstendida = {RightShoulder = v(60, 0, 4), RightElbow = v(15), RightWrist = v(0)},          -- quer apertar a mao
+	bracosAbertos = {LeftShoulder = v(30, 0, -80), RightShoulder = v(30, 0, 80), LeftElbow = v(20), RightElbow = v(20)},
+	xicara = {RightShoulder = v(40, 0, 8), RightElbow = v(100), RightWrist = v(-10)},            -- segura a xicara na frente do peito
+	prato = {LeftShoulder = v(45, 0, -10), RightShoulder = v(45, 0, 10), LeftElbow = v(70), RightElbow = v(70)}, -- prato nas duas maos
+	celular = {RightShoulder = v(55, 0, 12), RightElbow = v(105), RightWrist = v(-15), Neck = v(-14)}, -- olhando o celular
+	selfie = {RightShoulder = v(95, 0, 18), RightElbow = v(25), RightWrist = v(-20), Neck = v(-4)},    -- chamada de video, braco esticado
+	caixaOmbro = {RightShoulder = v(165, 0, 10), RightElbow = v(110), RightWrist = v(0), LeftShoulder = v(10, 0, -20), LeftElbow = v(30)}, -- caixa de som no ombro
+	placa = {LeftShoulder = v(150, 0, -12), RightShoulder = v(150, 0, 12), LeftElbow = v(15), RightElbow = v(15)},      -- placa erguida acima da cabeca
+	mala = {RightShoulder = v(0, 0, 14), RightElbow = v(6), RightWrist = v(0)},                    -- puxando a mala
+	tristeOmbros = {Neck = v(-18), Waist = v(-6), LeftShoulder = v(-4, 0, -4), RightShoulder = v(-4, 0, 4)},
 }
 
 local MODOS = { -- velocidade (studs/s), aceleracao, freio, marcha (0 andar 1 correr), agachado
@@ -566,8 +640,27 @@ function Anim:semRosto()
 	return not (face and face:IsA("Decal"))
 end
 
+-- Folha de expressoes (16 rostos numa imagem 1024x1024, 4x4 celulas de 256): videos-roblox/shorts/unico-brasileiro/expressoes.
+-- O Sam sobe a imagem uma vez e cola o id em ServerStorage > KitGitHub > ImagemExpressoes; a Cena copia pro
+-- atributo "FolhaExpressoes" do ReplicatedStorage. Sem id, o rosto e desenhado por codigo (DESENHO).
+local ORDEM_FOLHA = {"normal","feliz","sorrisao","rindo","susto","medo","raiva","triste",
+	"chorando","gritando","malandro","sem_graca","duro","determinado","dormindo","apaixonado"}
+local CELULA = {}
+for i, n in ipairs(ORDEM_FOLHA) do CELULA[n] = i - 1 end
+local RESERVA = {sorrisao = "feliz", rindo = "feliz", chorando = "triste", sem_graca = "medo", duro = "susto", determinado = "malandro", apaixonado = "feliz"}
+local function folhaId()
+	local id = game:GetService("ReplicatedStorage"):GetAttribute("FolhaExpressoes")
+	if id and tostring(id) ~= "" and tostring(id) ~= "0" then
+		id = tostring(id)
+		if not id:find("rbxassetid://") then id = "rbxassetid://" .. id:gsub("%D", "") end
+		return id
+	end
+	return nil
+end
 function Anim:expressao(nome)
 	nome = nome or "normal"
+	local folha = folhaId()
+	if not folha and RESERVA[nome] then nome = RESERVA[nome] end
 	self.expr = nome
 	local cab = self.cab
 	if not cab then return end
@@ -585,6 +678,24 @@ function Anim:expressao(nome)
 	-- cabeca classica
 	local face = cab:FindFirstChild("face")
 	if not self.faceOrig and face and face:IsA("Decal") then self.faceOrig = face.Transparency end
+	if folha and CELULA[self.expr] and self.cab then
+		if face and face:IsA("Decal") then face.Transparency = 1 end
+		if not self.guiFolha then
+			local sg = Instance.new("SurfaceGui"); sg.Name = "ExpressaoFolha"; sg.Face = Enum.NormalId.Front
+			sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize = Vector2.new(256, 256); sg.LightInfluence = 1
+			sg.Adornee = cab; sg.Parent = cab
+			local img = Instance.new("ImageLabel"); img.Name = "Rosto"; img.Size = UDim2.fromScale(1, 1); img.BackgroundTransparency = 1
+			img.ImageRectSize = Vector2.new(256, 256); img.Parent = sg
+			self.guiFolha = sg
+		end
+		local c = CELULA[self.expr]
+		self.guiFolha.Rosto.Image = folha
+		self.guiFolha.Rosto.ImageRectOffset = Vector2.new((c % 4) * 256, math.floor(c / 4) * 256)
+		self.guiFolha.Enabled = true
+		if self.guiExpr then self.guiExpr.Enabled = false end
+		return
+	end
+	if self.guiFolha then self.guiFolha.Enabled = false end
 	local d = DESENHO[nome]
 	if not d then
 		if face and face:IsA("Decal") then face.Transparency = self.faceOrig or 0 end

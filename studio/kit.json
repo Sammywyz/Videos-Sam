@@ -1,13 +1,12 @@
 {
-  "modo": "teste",
+  "modo": "cena",
   "modos": [
-    "teste",
     "cena",
     "tour"
   ],
   "scripts": [
     {
-      "arquivo": "src/Cena.server.lua",
+      "arquivo": "src/brasileiro/Cena.server.lua",
       "classe": "Script",
       "onde": "ServerScriptService",
       "nome": "Cena",
@@ -22,7 +21,7 @@
       "nome": "Anim"
     },
     {
-      "arquivo": "src/Diretor.client.lua",
+      "arquivo": "src/brasileiro/Diretor.client.lua",
       "classe": "LocalScript",
       "onde": "StarterPlayer.StarterPlayerScripts",
       "nome": "Diretor"
@@ -82,5 +81,6 @@
       "valor": 0.4
     }
   ],
-  "versaoPlugin": 3
+  "versaoPlugin": 3,
+  "video": "brasileiro: Nessa cidade, todo mundo era gringo. Menos ele! (26/12). Video anterior (Steal an Egg): src/Cena.server.lua + src/Diretor.client.lua"
 }
